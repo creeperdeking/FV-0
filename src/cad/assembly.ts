@@ -6,7 +6,7 @@
  * open inner hole, hollow inside, stiffened by radial vertical ribs. Ribs and rims are 1 mm;
  * the rotor floor and the stator plate are 2 mm.
  * The cone is low at the hole and rises toward the rim. Stator flats continue
- * across the overhang. Rotor breaks sit toward the hole by the lateral margin,
+ * across the inner overhang. The outer rim is flush with the disk. Rotor breaks sit toward the hole by the lateral margin,
  * so the lower lip is the wide flat and can shift without meeting the cone.
  */
 import { booleans, extrusions, maths, primitives, transforms } from "@jscad/modeling";
@@ -27,8 +27,11 @@ export const WASHER_FIT_CLEARANCE_MM = 0.3;
 /** Outer rim wall inset from the floor OD (mm). */
 export const OUTER_RIM_INSET_MM = 10;
 
-/** Stator radial overhang past the disk on the inner hole and the outer rim (mm). */
+/** Stator radial overhang past the disk at the inner hole (mm). The outer rim is flush. */
 export const STATOR_OVERHANG_MM = 5;
+
+/** Stator radial overhang past the disk at the outer rim (mm). Zero: flush with the disk OD. */
+export const STATOR_OUTER_OVERHANG_MM = 0;
 
 /** Stator plate thickness, vertical (mm). Same skin as the rotor floor. */
 export const STATOR_SKIN_MM = FACE_SKIN_MM;
@@ -53,7 +56,7 @@ export const DISTRIBUTOR_BORE_MM = 10;
 export const DISTRIBUTOR_WALL_MM = 1;
 
 /** Bump when solid-building logic changes so the viewer can force a rebuild after HMR. */
-export const CAD_GEOMETRY_REV = 43;
+export const CAD_GEOMETRY_REV = 44;
 
 /** Target polygonal form error for print STL export (mm). */
 export const STL_FORM_ERROR_MM = 0.01;
@@ -76,7 +79,7 @@ export function previewSegmentsForSetup(setup: Setup): number {
 
 /** High-res count for the disk↔stator conical contact faces only. */
 export function exportFaceSegmentsForSetup(setup: Setup): number {
-  const rStator = setup.outerMm / 2 + STATOR_OVERHANG_MM;
+  const rStator = setup.outerMm / 2 + STATOR_OUTER_OVERHANG_MM;
   return segmentsForRadiusMm(rStator);
 }
 
@@ -181,7 +184,7 @@ export function distributorInletLenMm(setup: Setup): number {
   const feed = rInner + setup.feedFrac * (rOuter - rInner);
   const tubeOuterR = DISTRIBUTOR_BORE_MM / 2 + DISTRIBUTOR_WALL_MM;
   const stubR = Math.max(tubeOuterR + 0.5, feed);
-  const rStatorOut = rOuter + STATOR_OVERHANG_MM;
+  const rStatorOut = rOuter + STATOR_OUTER_OVERHANG_MM;
   // yCrest = -(stubR + tubeOuterR); tip at yCrest - inletLen = -rStatorOut
   return Math.max(0.5, rStatorOut - stubR - tubeOuterR);
 }
@@ -261,7 +264,7 @@ export function distributorConeAngleDeg(orificeMm: number): number {
   return (distributorConeFit(orificeMm).layout.halfAngle * 180) / Math.PI;
 }
 
-/** Disk and stator inner/outer diameters (mm). Stator is larger by `STATOR_OVERHANG_MM` on each edge. */
+/** Disk and stator inner/outer diameters (mm). The stator hole is larger by `STATOR_OVERHANG_MM`; the outer rim is flush. */
 export function landDiametersMm(setup: Setup): {
   diskInnerMm: number;
   diskOuterMm: number;
@@ -270,12 +273,11 @@ export function landDiametersMm(setup: Setup): {
 } {
   const diskInnerMm = setup.innerMm;
   const diskOuterMm = setup.outerMm;
-  const overhang = STATOR_OVERHANG_MM;
   return {
     diskInnerMm,
     diskOuterMm,
-    statorInnerMm: Math.max(0.1, diskInnerMm - 2 * overhang),
-    statorOuterMm: diskOuterMm + 2 * overhang,
+    statorInnerMm: Math.max(0.1, diskInnerMm - 2 * STATOR_OVERHANG_MM),
+    statorOuterMm: diskOuterMm + 2 * STATOR_OUTER_OVERHANG_MM,
   };
 }
 
@@ -352,7 +354,7 @@ function lipBreaksMm(setup: Setup): { rSI: number; rSO: number; rRI: number; rRO
   const rRI = rSI - margin;
   const rRO = rSO - margin;
   const rStatorIn = rInner - STATOR_OVERHANG_MM;
-  const rStatorOut = rOuter + STATOR_OVERHANG_MM;
+  const rStatorOut = rOuter + STATOR_OUTER_OVERHANG_MM;
   if (!(rStatorIn < rSI && rSI < rSO && rSO < rStatorOut)) return null;
   if (!(rInner < rRI && rRI < rRO && rRO < rOuter)) return null;
   return { rSI, rSO, rRI, rRO };
@@ -377,7 +379,7 @@ function statorFaceProfile(setup: Setup): Pt2[] {
   const rInner = setup.innerMm / 2;
   const rOuter = setup.outerMm / 2;
   const r0 = Math.max(0.05, rInner - STATOR_OVERHANG_MM);
-  const r1 = rOuter + STATOR_OVERHANG_MM;
+  const r1 = rOuter + STATOR_OUTER_OVERHANG_MM;
   const alpha = (setup.angleDeg * Math.PI) / 180;
   const breaks = lipBreaksMm(setup);
   if (!breaks) return [[r0, coneZ(r0, rInner, alpha)], [r1, coneZ(r1, rInner, alpha)]];
@@ -779,9 +781,8 @@ async function buildFusedStator(args: {
   const zTubeCenter = zRef - zTubeCenterFromFace;
   const wallH = STATOR_WALL_DEPTH_MM;
 
-  const overhang = STATOR_OVERHANG_MM;
-  const rStatorIn = Math.max(0.05, rInner - overhang);
-  const rStatorOut = rOuter + overhang;
+  const rStatorIn = Math.max(0.05, rInner - STATOR_OVERHANG_MM);
+  const rStatorOut = rOuter + STATOR_OUTER_OVERHANG_MM;
   // Contact face at `faceSegments`; everything else stays at preview `bodySegments`.
   const plate = assembleShell(face, statorMm, "below", faceSegments);
 
@@ -862,7 +863,7 @@ async function buildFusedStator(args: {
   );
   await yieldToUi();
 
-  const rCap = rOuter + STATOR_OVERHANG_MM + inletLen + tubeOuterR + 10;
+  const rCap = rOuter + STATOR_OUTER_OVERHANG_MM + inletLen + tubeOuterR + 10;
   body = booleans.subtract(body, aboveStatorFace(face, rCap, bodySegments));
   await yieldToUi();
 
@@ -906,5 +907,5 @@ export function assemblyExtents(setup: Setup): { rOuter: number; feed: number; f
   const rInner = setup.innerMm / 2;
   const rOuter = setup.outerMm / 2;
   const feed = rInner + setup.feedFrac * (rOuter - rInner);
-  return { rOuter: rOuter + STATOR_OVERHANG_MM, feed, faceAtFeed: zOnProfile(statorFaceProfile(setup), feed) };
+  return { rOuter: rOuter + STATOR_OUTER_OVERHANG_MM, feed, faceAtFeed: zOnProfile(statorFaceProfile(setup), feed) };
 }

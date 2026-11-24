@@ -37,7 +37,7 @@ n = \left\lfloor \pi \big/ \arcsin\big((D + \delta + t)/(2 r_c)\big) \right\rflo
 
 (`washerBayCount` in `assembly.ts`). The retainer is also placed \(+\delta\) inward of the nominal washer ID. Orifice holes stay on their own feed circle.
 
-The **stator** follows the same cone but overhangs the disk by **5 mm** radially on both the inner hole and the outer rim (`STATOR_OVERHANG_MM`).
+The **stator** follows the same cone. Its outer rim is flush with the disk. The inner hole is **5 mm** larger in radius (`STATOR_OVERHANG_MM`).
 
 The **distributor** is a hollow torus with **vertical** conical stubs, one per orifice: internal bore Ø **10 mm**, wall **1.5 mm**. The stub half-angle is **computed** so the outer wall is tangent to the tube cross-section (`distributorConeLayout`) — the cone meets the torus side cleanly with no skirt. Stub axes are vertical on the feed circle. The inner bore uses the same taper and opens into the torus through a circular section at the stub base.
 
