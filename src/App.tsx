@@ -8,7 +8,9 @@ import SetupDiagram from "./components/SetupDiagram";
 import {
   distributorConeAngleDeg,
   distributorInletLenMm,
+  FACE_SKIN_MM,
   landDiametersMm,
+  lipToLipRiseMm,
   STATOR_ABOVE_TORUS_MM,
   STATOR_OVERHANG_MM,
   STATOR_SKIN_MM,
@@ -573,7 +575,7 @@ const Explorer: React.FC = () => {
               <div className="border rounded p-3 bg-white mt-4">
                 <h2 className="h6">Geometry</h2>
                 <ul className="mb-0">
-                  <li>Cone rise, hole to rim: {(state.coneRiseM * 1e3).toFixed(2)} mm</li>
+                  <li>Face rise, inner lip to outer lip: {((lipToLipRiseMm(setup) ?? state.coneRiseM * 1e3)).toFixed(2)} mm</li>
                   <li>Projected area: {(state.areaM2 * 1e4).toFixed(1)} cm²</li>
                   <li>Disk mass: {massLabel(state.massKg)}</li>
                   <li>Knudsen number: {state.knudsen.toFixed(4)}</li>
@@ -616,11 +618,11 @@ const Explorer: React.FC = () => {
                 )}
               </div>
               <p className="small text-secondary mt-2 mb-0">
-                Lean disk with 1 mm skins, outer rim wall inset 1 cm from the OD, open inner hole (no inner rim), {washerBayCount(setup, setup.washerMm)} radial walls sized so {(setup.washerMm / 10).toFixed(1)} cm washers fit between two ribs and the retainer ring.
-                Cone angle and wall height are true: the disk walls rise {setup.thicknessMm.toFixed(2)} mm above the local cone. The stator and distributor are one fused print: a {STATOR_SKIN_MM.toFixed(0)} mm plate with {STATOR_WALL_DEPTH_MM.toFixed(0)} mm underside ribs ({statorRibCount(setup.nOrifices)}, midway between every two orifices) that merge into the hollow torus ({STATOR_ABOVE_TORUS_MM.toFixed(0)} mm below the plate, {STATOR_TORUS_INDENT_MM.toFixed(0)} mm rib indent). Continuous orifice cones at {distributorConeAngleDeg(setup.orificeMm).toFixed(1)}° open flush on the flying face; {(distributorInletLenMm(setup) / 10).toFixed(1)} cm −Y inlet ends flush with the stator rim.
+                Lean disk with {FACE_SKIN_MM.toFixed(0)} mm flying faces and 1 mm ribs and rims, outer rim wall inset 1 cm from the OD, open inner hole (no inner rim), {washerBayCount(setup, setup.washerMm)} radial walls sized so {(setup.washerMm / 10).toFixed(1)} cm washers fit between two ribs and the retainer ring.
+                Cone angle and wall height are true: the disk walls rise {setup.thicknessMm.toFixed(2)} mm above the local flying face. The stator and distributor are one fused print: a {STATOR_SKIN_MM.toFixed(0)} mm plate with {STATOR_WALL_DEPTH_MM.toFixed(0)} mm underside ribs ({statorRibCount(setup.nOrifices)}, midway between every two orifices) that merge into the hollow torus ({STATOR_ABOVE_TORUS_MM.toFixed(0)} mm below the plate, {STATOR_TORUS_INDENT_MM.toFixed(0)} mm rib indent). Continuous orifice cones at {distributorConeAngleDeg(setup.orificeMm).toFixed(1)}° open flush on the flying face; {(distributorInletLenMm(setup) / 10).toFixed(1)} cm −Y inlet ends flush with the stator rim.
                 Stator overhang {STATOR_OVERHANG_MM.toFixed(1)} mm each edge: disk Ø{landDiametersMm(setup).diskOuterMm.toFixed(1)} / hole Ø{landDiametersMm(setup).diskInnerMm.toFixed(1)} mm → stator Ø{landDiametersMm(setup).statorOuterMm.toFixed(1)} / hole Ø{landDiametersMm(setup).statorInnerMm.toFixed(1)} mm.
-                The cone is low at the hole and rises {(state.coneRiseM * 1e3).toFixed(1)} mm toward the rim. Each hole is {setup.orificeMm.toFixed(3)} mm diameter, on the midpoint circle under the disk.
-                Simulation uses flat lips with a conical pocket ({setup.pocketGapMm.toFixed(2)} mm) and a {setup.lateralMarginMm.toFixed(1)} mm lateral margin as a same-direction shift of the rotor breaks toward the OD (seal {(state.sealInnerM * 1e3).toFixed(1)} / {(state.sealOuterM * 1e3).toFixed(1)} mm at {gapUm.toFixed(0)} µm). The CAD preview still draws a continuous face; only the lip gap is exaggerated ({(drawnGap / (gapUm * 1e-3)).toFixed(0)}×) so the parts stay separate. Drag to orbit.
+                Horizontal lips meet a conical pocket that is low at the hole and rises {((lipToLipRiseMm(setup) ?? state.coneRiseM * 1e3)).toFixed(1)} mm toward the outer lip. Each hole is {setup.orificeMm.toFixed(3)} mm diameter, on the midpoint circle under the disk.
+                The solids use the same flat lips and parallel pocket as the section, with the rotor breaks shifted {setup.lateralMarginMm.toFixed(1)} mm toward the OD (seal {(state.sealInnerM * 1e3).toFixed(1)} / {(state.sealOuterM * 1e3).toFixed(1)} mm at {gapUm.toFixed(0)} µm). Only the lip gap is exaggerated ({(drawnGap / (gapUm * 1e-3)).toFixed(0)}×); the pocket recess stays at its true depth. Drag to orbit.
               </p>
             </Tab>
             <Tab eventKey="setup" title="Setup">

@@ -2,17 +2,23 @@
  * Parametric FV-0 assembly in JSCAD (@jscad/modeling).
  * Solids are Z-up; convert with jscadToThree for the viewer.
  *
- * The disk is a lean shell: continuous conical floor, outer rim, open inner hole,
- * hollow inside, stiffened by radial vertical ribs. All skins are 1 mm.
+ * The disk is a lean shell: flat sealing lips and a conical pocket, outer rim,
+ * open inner hole, hollow inside, stiffened by radial vertical ribs. Ribs and rims are 1 mm;
+ * the rotor floor and the stator plate are 2 mm.
+ * The cone is low at the hole and rises toward the rim. Stator flats continue
+ * across the overhang. Rotor breaks sit toward the OD by the lateral margin.
  */
 import { booleans, extrusions, maths, primitives, transforms } from "@jscad/modeling";
 import type { Geom2, Geom3 } from "@jscad/modeling/src/geometries/types";
-import type { Setup } from "../physics";
+import { recessDepthM, type Setup } from "../physics";
 
 const { mat4, vec3 } = maths;
 
-/** Wall / floor / rib thickness (mm). */
+/** Rib and rim thickness (mm). The flying faces use `FACE_SKIN_MM`. */
 export const DISK_SKIN_MM = 1;
+
+/** Rotor floor and stator plate thickness, measured vertically (mm). */
+export const FACE_SKIN_MM = 2;
 
 /** Extra clearance around each washer so it drops into the bay (mm). */
 export const WASHER_FIT_CLEARANCE_MM = 0.3;
@@ -23,8 +29,8 @@ export const OUTER_RIM_INSET_MM = 10;
 /** Stator radial overhang past the disk on the inner hole and the outer rim (mm). */
 export const STATOR_OVERHANG_MM = 5;
 
-/** Stator plate thickness, vertical (mm). */
-export const STATOR_SKIN_MM = 1;
+/** Stator plate thickness, vertical (mm). Same skin as the rotor floor. */
+export const STATOR_SKIN_MM = FACE_SKIN_MM;
 
 /** Stator underside reinforcement depth (mm). */
 export const STATOR_WALL_DEPTH_MM = 8;
@@ -46,7 +52,7 @@ export const DISTRIBUTOR_BORE_MM = 10;
 export const DISTRIBUTOR_WALL_MM = 1;
 
 /** Bump when solid-building logic changes so the viewer can force a rebuild after HMR. */
-export const CAD_GEOMETRY_REV = 40;
+export const CAD_GEOMETRY_REV = 42;
 
 /** Target polygonal form error for print STL export (mm). */
 export const STL_FORM_ERROR_MM = 0.01;
@@ -232,19 +238,21 @@ function verticalFrustum(x: number, y: number, z0: number, z1: number, r0: numbe
 }
 
 /** Solid filling everything above the stator face, used to trim orifice exits flush. */
-function aboveStatorFace(rInner: number, alpha: number, rMax: number, segments: number): Geom3 {
-  const slope = Math.tan(alpha);
-  const zAxis = -rInner * slope;
-  const zOuter = (rMax - rInner) * slope;
-  const profile = primitives.polygon({
-    points: [
-      [0, zAxis],
-      [rMax, zOuter],
-      [rMax, zOuter + 30],
-      [0, zAxis + 30],
-    ],
-  });
-  return revolve(profile, segments);
+function aboveStatorFace(profile: Pt2[], rMax: number, segments: number): Geom3 {
+  const zIn = profile[0]![1];
+  const zOut = profile[profile.length - 1]![1];
+  const face = dedupePts([
+    [0, zIn],
+    ...profile,
+    [rMax, zOut],
+  ]);
+  const cap = Math.max(...face.map((p) => p[1])) + 40;
+  return revolve(
+    primitives.polygon({
+      points: [...face, [rMax, cap], [0, cap]],
+    }),
+    segments,
+  );
 }
 
 /** Half-angle in degrees for UI copy (depends on orifice size via tip OD). */
@@ -318,9 +326,277 @@ export async function getCachedAssembly(params: AssemblyParams): Promise<Assembl
   return solids;
 }
 
-/** Flying-face height: cone is low at the hole and rises toward the rim. */
+/** Flying-face height of the plain cone: low at the hole, rising toward the rim. */
 function coneZ(radius: number, rInner: number, alpha: number): number {
   return (radius - rInner) * Math.tan(alpha);
+}
+
+type Pt2 = [number, number];
+
+const FACE_EPS = 1e-6;
+
+/**
+ * Lip breaks in mm. Same radii as the section model, without the feed-in-pocket
+ * check, so the solid still has lips when the feed slider sits on a land.
+ */
+function lipBreaksMm(setup: Setup): { rSI: number; rSO: number; rRI: number; rRO: number } | null {
+  const rInner = setup.innerMm / 2;
+  const rOuter = setup.outerMm / 2;
+  const lipIn = Math.max(setup.lipInnerMm, 0);
+  const lipOut = Math.max(setup.lipOuterMm, 0);
+  const margin = Math.max(setup.lateralMarginMm, 0);
+  if (!(lipOut > margin)) return null;
+  const rSI = rInner + lipIn;
+  const rSO = rOuter - lipOut;
+  const rRI = rSI + margin;
+  const rRO = rSO + margin;
+  const rStatorIn = rInner - STATOR_OVERHANG_MM;
+  const rStatorOut = rOuter + STATOR_OVERHANG_MM;
+  if (!(rStatorIn < rSI && rSI < rSO && rSO < rStatorOut)) return null;
+  if (!(rInner < rRI && rRI < rRO && rRO < rOuter)) return null;
+  return { rSI, rSO, rRI, rRO };
+}
+
+function dedupePts(pts: Pt2[]): Pt2[] {
+  const out: Pt2[] = [];
+  for (const p of pts) {
+    const prev = out[out.length - 1];
+    if (prev && Math.hypot(prev[0] - p[0], prev[1] - p[1]) < FACE_EPS) continue;
+    out.push(p);
+  }
+  return out;
+}
+
+/**
+ * Stator flying face (mm): horizontal inner lip, the existing cone across the
+ * pocket, horizontal outer lip. Overhang continues each flat. The cone is the
+ * same surface as `coneZ`, so it stays low at the hole.
+ */
+function statorFaceProfile(setup: Setup): Pt2[] {
+  const rInner = setup.innerMm / 2;
+  const rOuter = setup.outerMm / 2;
+  const r0 = Math.max(0.05, rInner - STATOR_OVERHANG_MM);
+  const r1 = rOuter + STATOR_OVERHANG_MM;
+  const alpha = (setup.angleDeg * Math.PI) / 180;
+  const breaks = lipBreaksMm(setup);
+  if (!breaks) return [[r0, coneZ(r0, rInner, alpha)], [r1, coneZ(r1, rInner, alpha)]];
+  const zIn = coneZ(breaks.rSI, rInner, alpha);
+  const zOut = coneZ(breaks.rSO, rInner, alpha);
+  return [
+    [r0, zIn],
+    [breaks.rSI, zIn],
+    [breaks.rSO, zOut],
+    [r1, zOut],
+  ];
+}
+
+/**
+ * Rotor flying face at a lip clearance of `lipClearanceMm`.
+ * Flats sit that far above the stator flats. The pocket is parallel to the
+ * stator cone and higher by the fixed recess (`pocketGapMm` minus the design
+ * lip gap), so exaggerating the lip clearance does not stretch the recess.
+ * Breaks are the stator breaks shifted toward the OD by the lateral margin.
+ */
+function rotorFaceProfile(setup: Setup, lipClearanceMm: number): Pt2[] {
+  const rInner = setup.innerMm / 2;
+  const rOuter = setup.outerMm / 2;
+  const alpha = (setup.angleDeg * Math.PI) / 180;
+  const breaks = lipBreaksMm(setup);
+  if (!breaks) {
+    return [
+      [rInner, coneZ(rInner, rInner, alpha) + lipClearanceMm],
+      [rOuter, coneZ(rOuter, rInner, alpha) + lipClearanceMm],
+    ];
+  }
+  const recess = recessDepthM(setup) * 1e3;
+  const zLipIn = coneZ(breaks.rSI, rInner, alpha) + lipClearanceMm;
+  const zLipOut = coneZ(breaks.rSO, rInner, alpha) + lipClearanceMm;
+  const zPocket = (r: number) => coneZ(r, rInner, alpha) + lipClearanceMm + recess;
+  return dedupePts([
+    [rInner, zLipIn],
+    [breaks.rRI, zLipIn],
+    [breaks.rRI, zPocket(breaks.rRI)],
+    [breaks.rRO, zPocket(breaks.rRO)],
+    [breaks.rRO, zLipOut],
+    [rOuter, zLipOut],
+  ]);
+}
+
+/** Axial rise from the inner lip flat to the outer lip flat (mm). */
+export function lipToLipRiseMm(setup: Setup): number | null {
+  const breaks = lipBreaksMm(setup);
+  if (!breaks) return null;
+  const alpha = (setup.angleDeg * Math.PI) / 180;
+  return coneZ(breaks.rSO, setup.innerMm / 2, alpha) - coneZ(breaks.rSI, setup.innerMm / 2, alpha);
+}
+
+function zOnProfile(profile: Pt2[], r: number): number {
+  for (let i = 0; i < profile.length - 1; i += 1) {
+    const [r0, z0] = profile[i]!;
+    const [r1, z1] = profile[i + 1]!;
+    if (Math.abs(r1 - r0) < FACE_EPS) continue;
+    const lo = Math.min(r0, r1);
+    const hi = Math.max(r0, r1);
+    if (r >= lo - FACE_EPS && r <= hi + FACE_EPS) return z0 + ((r - r0) / (r1 - r0)) * (z1 - z0);
+  }
+  const first = profile[0]!;
+  const last = profile[profile.length - 1]!;
+  return r <= first[0] ? first[1] : last[1];
+}
+
+function sliceProfile(profile: Pt2[], rStart: number, rEnd: number): Pt2[] {
+  const a = Math.min(rStart, rEnd);
+  const b = Math.max(rStart, rEnd);
+  const out: Pt2[] = [];
+  const push = (p: Pt2) => {
+    const prev = out[out.length - 1];
+    if (prev && Math.hypot(prev[0] - p[0], prev[1] - p[1]) < FACE_EPS) return;
+    out.push(p);
+  };
+  for (let i = 0; i < profile.length - 1; i += 1) {
+    const [r0, z0] = profile[i]!;
+    const [r1, z1] = profile[i + 1]!;
+    if (r1 < a - FACE_EPS) continue;
+    if (r0 > b + FACE_EPS) break;
+    if (Math.abs(r1 - r0) < FACE_EPS) {
+      if (r0 >= a - FACE_EPS && r0 <= b + FACE_EPS) {
+        push([r0, z0]);
+        push([r1, z1]);
+      }
+      continue;
+    }
+    const rLo = Math.max(a, Math.min(r0, r1));
+    const rHi = Math.min(b, Math.max(r0, r1));
+    if (rHi < rLo - FACE_EPS) continue;
+    const zSeg = (r: number) => z0 + ((r - r0) / (r1 - r0)) * (z1 - z0);
+    push([rLo, zSeg(rLo)]);
+    push([rHi, zSeg(rHi)]);
+  }
+  if (out.length < 2) {
+    push([a, zOnProfile(profile, a)]);
+    push([b, zOnProfile(profile, b)]);
+  }
+  return out;
+}
+
+/** One straight span of the face, inner point then outer point. Vertical steps are omitted. */
+function faceSegmentsOf(profile: Pt2[]): Array<[Pt2, Pt2]> {
+  const segs: Array<[Pt2, Pt2]> = [];
+  for (let i = 0; i < profile.length - 1; i += 1) {
+    const a = profile[i]!;
+    const b = profile[i + 1]!;
+    if (Math.abs(b[0] - a[0]) < FACE_EPS) continue;
+    segs.push([a, b]);
+  }
+  return segs;
+}
+
+/**
+ * Revolved vertical-thickness band along one face span.
+ * `above`: material sits on the face (rotor floor). `below`: face is the top (stator plate).
+ * `extend*` lengthens only the buried edge so neighboring bands overlap inside the solid.
+ */
+function revolveBand(
+  a: Pt2,
+  b: Pt2,
+  thickness: number,
+  side: "above" | "below",
+  segments: number,
+  extendInner = 0,
+  extendOuter = 0,
+): Geom3 {
+  const r0 = a[0];
+  const z0 = a[1];
+  const r1 = b[0];
+  const z1 = b[1];
+  const points: Pt2[] =
+    side === "above"
+      ? [
+          [r1, z1],
+          [r1, z1 + thickness],
+          [r0, z0 + thickness],
+          [r0, z0],
+        ]
+      : [
+          [r1 + extendOuter, z1 - thickness],
+          [r1, z1],
+          [r0, z0],
+          [Math.max(0.05, r0 - extendInner), z0 - thickness],
+        ];
+  return revolve(primitives.polygon({ points }), segments);
+}
+
+/**
+ * Tie across a rotor face step. The riser sits on the lower lip, clear of the
+ * air gap, and overlaps both skins so the floor stays one solid.
+ */
+function stepTie(
+  r: number,
+  zLow: number,
+  zHigh: number,
+  lowerSide: "inner" | "outer",
+  room: number,
+  thickness: number,
+  segments: number,
+): Geom3 | null {
+  const radial = Math.min(thickness, room);
+  if (!(radial > 0.05) || !(zHigh > zLow + FACE_EPS)) return null;
+  const into = Math.min(0.2, radial);
+  const zBottom = zLow + thickness * 0.55;
+  const zTop = zHigh + thickness * 0.45;
+  if (!(zTop > zBottom + FACE_EPS)) return null;
+  const bridge = revolveBand(
+    [lowerSide === "inner" ? r - radial : r, zBottom],
+    [lowerSide === "inner" ? r : r + radial, zBottom],
+    zTop - zBottom,
+    "above",
+    segments,
+  );
+  const nub = revolveBand(
+    [lowerSide === "inner" ? r : r - into, zHigh],
+    [lowerSide === "inner" ? r + into : r, zHigh],
+    thickness * 0.55,
+    "above",
+    segments,
+  );
+  return booleans.union(bridge, nub);
+}
+
+function assembleShell(profile: Pt2[], thickness: number, side: "above" | "below", segments: number): Geom3 {
+  const segs = faceSegmentsOf(profile);
+  const pieces: Geom3[] = [];
+  const bury = 0.25;
+  segs.forEach(([a, b], i) => {
+    const extendInner = side === "below" && i > 0 ? bury : 0;
+    const extendOuter = side === "below" && i < segs.length - 1 ? bury : 0;
+    pieces.push(revolveBand(a, b, thickness, side, segments, extendInner, extendOuter));
+  });
+  if (side === "above") {
+    const rMin = profile[0]![0];
+    const rMax = profile[profile.length - 1]![0];
+    for (let i = 0; i < profile.length - 1; i += 1) {
+      const a = profile[i]!;
+      const b = profile[i + 1]!;
+      if (Math.abs(a[0] - b[0]) >= FACE_EPS) continue;
+      const lowerSide = b[1] > a[1] ? "inner" : "outer";
+      const room = lowerSide === "inner" ? a[0] - rMin : rMax - a[0];
+      const tie = stepTie(a[0], Math.min(a[1], b[1]), Math.max(a[1], b[1]), lowerSide, room, thickness, segments);
+      if (tie) pieces.push(tie);
+    }
+  }
+  if (pieces.length === 0) throw new Error("empty flying-face shell");
+  return pieces.length === 1 ? pieces[0]! : booleans.union(...pieces);
+}
+
+/** Closed band from `z0(face)` up to `z1(face)`, for a rib section or a revolved wall. */
+function bandPoints(slice: Pt2[], z0: (z: number) => number, z1: (z: number) => number): Pt2[] {
+  const bottom = slice.map(([r, z]) => [r, z0(z)] as Pt2);
+  const top = slice.map(([r, z]) => [r, z1(z)] as Pt2);
+  return dedupePts([...bottom, ...[...top].reverse()]);
+}
+
+function revolveWall(slice: Pt2[], z0: (z: number) => number, z1: (z: number) => number, segments: number): Geom3 {
+  return revolve(primitives.polygon({ points: bandPoints(slice, z0, z1) }), segments);
 }
 
 /**
@@ -347,18 +623,6 @@ export function washerBayCount(setup: Setup, washerMm: number): number {
   return Math.max(3, nMax);
 }
 
-/** Annular cross-section in the +X half-plane: X = radius, Y = height (becomes Z after rotate-extrude). */
-function ringProfile(rInner: number, rOuter: number, zInner: number, zOuter: number, thickness: number): Geom2 {
-  return primitives.polygon({
-    points: [
-      [rOuter, zOuter - thickness],
-      [rOuter, zOuter],
-      [rInner, zInner],
-      [rInner, zInner - thickness],
-    ],
-  });
-}
-
 function revolve(profile: Geom2, segments: number): Geom3 {
   return extrusions.extrudeRotate({ segments, angle: Math.PI * 2 }, profile);
 }
@@ -379,8 +643,9 @@ function aimedCylinder(radius: number, length: number, origin: [number, number, 
 }
 
 /**
- * Lean hovering disk: conical floor, outer rim, open inner hole, radial ribs,
+ * Lean hovering disk: lipped floor, outer rim, open inner hole, radial ribs,
  * plus a circumferential washer stop so added washers cannot slide inward down the cone.
+ * `gapMm` is the drawn lip clearance. The pocket recess stays the machined depth.
  * `setup.thicknessMm` is the overall wall height above the flying face.
  */
 async function buildLeanDisk(
@@ -394,26 +659,14 @@ async function buildLeanDisk(
   const rInner = setup.innerMm / 2;
   const rOuter = setup.outerMm / 2;
   const wallH = Math.max(setup.thicknessMm, skin * 2);
-  const face = (radius: number) => coneZ(radius, rInner, (setup.angleDeg * Math.PI) / 180) + gapMm;
-  // Ceiling is the same cone, lifted by the wall height — not a flat lid.
-  const crown = (radius: number) => face(radius) + wallH;
+  const face = rotorFaceProfile(setup, gapMm);
 
   // Flying-face floor at `faceSegments`; ribs/rim stay at preview `bodySegments`.
-  const floor = revolve(ringProfile(rInner, rOuter, face(rInner) + skin, face(rOuter) + skin, skin), faceSegments);
+  const floor = assembleShell(face, FACE_SKIN_MM, "above", faceSegments);
 
-  // Outer rim wall, inset from the floor OD.
+  // Outer rim wall, inset from the floor OD. Height follows the local face.
   const rRim = Math.max(rInner + 3 * skin, rOuter - OUTER_RIM_INSET_MM);
-  const outerRim = revolve(
-    primitives.polygon({
-      points: [
-        [rRim - skin, face(rRim - skin)],
-        [rRim, face(rRim)],
-        [rRim, crown(rRim)],
-        [rRim - skin, crown(rRim - skin)],
-      ],
-    }),
-    bodySegments,
-  );
+  const outerRim = revolveWall(sliceProfile(face, rRim - skin, rRim), (z) => z, (z) => z + wallH, bodySegments);
 
   // Washer pocket: centered on the mid-land. Circumferential wall at the washer ID
   // keeps the stack from sliding inward down the cone; the inner hole edge stays open.
@@ -421,15 +674,10 @@ async function buildLeanDisk(
   const washerD = Math.max(washerMm, skin * 2);
   const rMid = 0.5 * (rInner + rOuter);
   const rWasherIn = Math.max(rInner + skin, rMid - washerD / 2 - fit);
-  const retainer = revolve(
-    primitives.polygon({
-      points: [
-        [rWasherIn - skin, face(rWasherIn - skin)],
-        [rWasherIn, face(rWasherIn)],
-        [rWasherIn, crown(rWasherIn)],
-        [rWasherIn - skin, crown(rWasherIn - skin)],
-      ],
-    }),
+  const retainer = revolveWall(
+    sliceProfile(face, rWasherIn - skin, rWasherIn),
+    (z) => z,
+    (z) => z + wallH,
     bodySegments,
   );
 
@@ -437,21 +685,11 @@ async function buildLeanDisk(
   await yieldToUi();
 
   const ribCount = washerBayCount(setup, washerD);
-  const rRib0 = rInner;
-  // Ribs run past the inset wall out to the floor OD.
-  const rRib1 = rOuter;
   for (let i = 0; i < ribCount; i += 1) {
     const theta = (i / ribCount) * Math.PI * 2;
     // Sketch in XY with Y = height, extrude thickness in Z, then tip up so height becomes Z
     // and thickness becomes Y — a true radial vertical wall before rotateZ.
-    const web = primitives.polygon({
-      points: [
-        [rRib0, face(rRib0)],
-        [rRib1, face(rRib1)],
-        [rRib1, crown(rRib1)],
-        [rRib0, crown(rRib0)],
-      ],
-    });
+    const web = primitives.polygon({ points: bandPoints(face, (z) => z, (z) => z + wallH) });
     const slab = extrusions.extrudeLinear({ height: skin }, web);
     const upright = transforms.rotateX(Math.PI / 2, slab);
     const centered = transforms.translate([0, skin / 2, 0], upright);
@@ -462,14 +700,14 @@ async function buildLeanDisk(
   return disk;
 }
 
-/** Same rib / rim / retainer pattern as the disk, hanging below a conical plate. */
+/** Same rib / rim / retainer pattern as the disk, hanging below the lipped plate. */
 async function addMirroredStatorWalls(
   plate: Geom3,
   args: {
     setup: Setup;
     rStatorIn: number;
     rStatorOut: number;
-    face: (radius: number) => number;
+    face: Pt2[];
     wallH: number;
     washerMm: number;
     segments: number;
@@ -480,41 +718,19 @@ async function addMirroredStatorWalls(
   const statorMm = STATOR_SKIN_MM;
   const rInner = setup.innerMm / 2;
   const rOuter = setup.outerMm / 2;
-  // Underside of the plate; free edge of the hanging walls (both follow the cone).
-  // Wall tops use `face` (not underside) so they bury into the plate skin and
-  // CSG-union cleanly — coplanar under-only contact left a visible gap.
-  const under = (radius: number) => face(radius) - statorMm;
-  const heel = (radius: number) => under(radius) - wallH;
-  const top = (radius: number) => face(radius);
+  // Wall tops use the flying face (not the underside) so they bury into the plate
+  // skin and CSG-union cleanly — coplanar under-only contact left a visible gap.
+  const heel = (z: number) => z - statorMm - wallH;
+  const top = (z: number) => z;
 
   const rRim = Math.max(rInner + 3 * skin, rOuter - OUTER_RIM_INSET_MM);
-  const outerRim = revolve(
-    primitives.polygon({
-      points: [
-        [rRim - skin, heel(rRim - skin)],
-        [rRim, heel(rRim)],
-        [rRim, top(rRim)],
-        [rRim - skin, top(rRim - skin)],
-      ],
-    }),
-    segments,
-  );
+  const outerRim = revolveWall(sliceProfile(face, rRim - skin, rRim), heel, top, segments);
 
   const fit = WASHER_FIT_CLEARANCE_MM;
   const washerD = Math.max(washerMm, skin * 2);
   const rMid = 0.5 * (rInner + rOuter);
   const rWasherIn = Math.max(rInner + skin, rMid - washerD / 2 - fit);
-  const retainer = revolve(
-    primitives.polygon({
-      points: [
-        [rWasherIn - skin, heel(rWasherIn - skin)],
-        [rWasherIn, heel(rWasherIn)],
-        [rWasherIn, top(rWasherIn)],
-        [rWasherIn - skin, top(rWasherIn - skin)],
-      ],
-    }),
-    segments,
-  );
+  const retainer = revolveWall(sliceProfile(face, rWasherIn - skin, rWasherIn), heel, top, segments);
 
   let stator = booleans.union(plate, outerRim, retainer);
   await yieldToUi();
@@ -525,14 +741,7 @@ async function addMirroredStatorWalls(
   const rRib1 = args.rStatorOut;
   for (let j = 0; j < ribs; j += 1) {
     const theta = statorRibTheta(j, setup.nOrifices);
-    const web = primitives.polygon({
-      points: [
-        [rRib0, heel(rRib0)],
-        [rRib1, heel(rRib1)],
-        [rRib1, top(rRib1)],
-        [rRib0, top(rRib0)],
-      ],
-    });
+    const web = primitives.polygon({ points: bandPoints(sliceProfile(face, rRib0, rRib1), heel, top) });
     const slab = extrusions.extrudeLinear({ height: skin }, web);
     const upright = transforms.rotateX(Math.PI / 2, slab);
     const centered = transforms.translate([0, skin / 2, 0], upright);
@@ -562,10 +771,10 @@ async function buildFusedStator(args: {
   const alpha = (setup.angleDeg * Math.PI) / 180;
   const statorMm = STATOR_SKIN_MM;
   const feed = rInner + setup.feedFrac * (rOuter - rInner);
-  const face = (radius: number) => coneZ(radius, rInner, alpha);
+  const face = statorFaceProfile(setup);
   const { boreR, tubeOuterR, holeR, outerTipR, tanHalf, layout, zTubeCenterFromFace } = distributorConeFit(orificeMm);
   const stubR = Math.max(tubeOuterR + 0.5, feed);
-  const zRef = face(feed);
+  const zRef = zOnProfile(face, feed);
   const zTubeCenter = zRef - zTubeCenterFromFace;
   const wallH = STATOR_WALL_DEPTH_MM;
 
@@ -573,7 +782,7 @@ async function buildFusedStator(args: {
   const rStatorIn = Math.max(0.05, rInner - overhang);
   const rStatorOut = rOuter + overhang;
   // Contact face at `faceSegments`; everything else stays at preview `bodySegments`.
-  const plate = revolve(ringProfile(rStatorIn, rStatorOut, face(rStatorIn), face(rStatorOut), statorMm), faceSegments);
+  const plate = assembleShell(face, statorMm, "below", faceSegments);
 
   // Plate + ribs/rim/retainer — no torus clearance cut; union will merge into the tube.
   let body = await addMirroredStatorWalls(plate, {
@@ -653,7 +862,7 @@ async function buildFusedStator(args: {
   await yieldToUi();
 
   const rCap = rOuter + STATOR_OVERHANG_MM + inletLen + tubeOuterR + 10;
-  body = booleans.subtract(body, aboveStatorFace(rInner, alpha, rCap, bodySegments));
+  body = booleans.subtract(body, aboveStatorFace(face, rCap, bodySegments));
   await yieldToUi();
 
   return body;
@@ -695,7 +904,6 @@ export async function buildStatorForExport(params: Omit<AssemblyParams, "gapMm" 
 export function assemblyExtents(setup: Setup): { rOuter: number; feed: number; faceAtFeed: number } {
   const rInner = setup.innerMm / 2;
   const rOuter = setup.outerMm / 2;
-  const alpha = (setup.angleDeg * Math.PI) / 180;
   const feed = rInner + setup.feedFrac * (rOuter - rInner);
-  return { rOuter: rOuter + STATOR_OVERHANG_MM, feed, faceAtFeed: coneZ(feed, rInner, alpha) };
+  return { rOuter: rOuter + STATOR_OVERHANG_MM, feed, faceAtFeed: zOnProfile(statorFaceProfile(setup), feed) };
 }

@@ -25,7 +25,7 @@ The hovering disk is not a solid blank. It is:
 - an **open top** and hollow interior
 - **radial vertical ribs** from the hole edge out to the floor OD (past the inset rim wall) for stiffness
 
-Every skin is **1 mm** (`DISK_SKIN_MM`). `setup.thicknessMm` sets the overall wall height above the flying face.
+Ribs and rims are **1 mm** (`DISK_SKIN_MM`). The rotor floor and the stator plate are **2 mm** (`FACE_SKIN_MM`). `setup.thicknessMm` sets the overall wall height above the flying face.
 
 The flying face is a cone **low at the hole and high at the rim**. Washer pockets sit on the mid-land: radial ribs bound each bay sideways, and a **circumferential retainer** at the washer ID stops the stack sliding inward down the cone. Washer diameter is set above the Geometry viewer (default 2 cm).
 
