@@ -73,9 +73,16 @@ function setupStore(): Plugin {
 export default defineConfig({
   plugins: [react(), setupStore()],
   server: {
-    host: true,
-    port: 3000,
-    strictPort: false,
+    // Bound locally; Caddy terminates HTTPS on theca.fr:8443 and proxies here.
+    host: "127.0.0.1",
+    port: 5173,
+    strictPort: true,
+    allowedHosts: ["theca.fr"],
+    hmr: {
+      protocol: "wss",
+      host: "theca.fr",
+      clientPort: 8443,
+    },
   },
   build: {
     outDir: "build",
