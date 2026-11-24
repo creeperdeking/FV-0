@@ -3,7 +3,8 @@
  * Solids are Z-up; convert with jscadToThree for the viewer.
  *
  * The disk is a lean shell: flat sealing lips and a conical pocket, outer rim,
- * open inner hole, hollow inside, stiffened by radial vertical ribs. All skins are 1 mm.
+ * open inner hole, hollow inside, stiffened by radial vertical ribs. Ribs and rims are 1 mm;
+ * the rotor floor and the stator plate are 2 mm.
  * The cone is low at the hole and rises toward the rim. Stator flats continue
  * across the overhang. Rotor breaks sit toward the OD by the lateral margin.
  */
@@ -13,8 +14,11 @@ import { recessDepthM, type Setup } from "../physics";
 
 const { mat4, vec3 } = maths;
 
-/** Wall / floor / rib thickness (mm). */
+/** Rib and rim thickness (mm). The flying faces use `FACE_SKIN_MM`. */
 export const DISK_SKIN_MM = 1;
+
+/** Rotor floor and stator plate thickness, measured vertically (mm). */
+export const FACE_SKIN_MM = 2;
 
 /** Extra clearance around each washer so it drops into the bay (mm). */
 export const WASHER_FIT_CLEARANCE_MM = 0.3;
@@ -25,8 +29,8 @@ export const OUTER_RIM_INSET_MM = 10;
 /** Stator radial overhang past the disk on the inner hole and the outer rim (mm). */
 export const STATOR_OVERHANG_MM = 5;
 
-/** Stator plate thickness, vertical (mm). */
-export const STATOR_SKIN_MM = 1;
+/** Stator plate thickness, vertical (mm). Same skin as the rotor floor. */
+export const STATOR_SKIN_MM = FACE_SKIN_MM;
 
 /** Stator underside reinforcement depth (mm). */
 export const STATOR_WALL_DEPTH_MM = 8;
@@ -48,7 +52,7 @@ export const DISTRIBUTOR_BORE_MM = 10;
 export const DISTRIBUTOR_WALL_MM = 1;
 
 /** Bump when solid-building logic changes so the viewer can force a rebuild after HMR. */
-export const CAD_GEOMETRY_REV = 41;
+export const CAD_GEOMETRY_REV = 42;
 
 /** Target polygonal form error for print STL export (mm). */
 export const STL_FORM_ERROR_MM = 0.01;
@@ -658,7 +662,7 @@ async function buildLeanDisk(
   const face = rotorFaceProfile(setup, gapMm);
 
   // Flying-face floor at `faceSegments`; ribs/rim stay at preview `bodySegments`.
-  const floor = assembleShell(face, skin, "above", faceSegments);
+  const floor = assembleShell(face, FACE_SKIN_MM, "above", faceSegments);
 
   // Outer rim wall, inset from the floor OD. Height follows the local face.
   const rRim = Math.max(rInner + 3 * skin, rOuter - OUTER_RIM_INSET_MM);
