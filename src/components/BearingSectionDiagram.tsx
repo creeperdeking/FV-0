@@ -16,8 +16,8 @@ function poly(pts: Pt[]): string {
 /**
  * True-scale radial section (same px/mm on radius and axial).
  *
- * Topology (y down, ID→OD): flat lip → sloping pocket → flat lip.
- * Lateral margin = same-direction translation of the rotor breaks toward the OD.
+ * Topology (ID→OD): low flat lip → cone rising toward the rim → high flat lip.
+ * Lateral margin = same-direction translation of the rotor breaks toward the hole.
  */
 const BearingSectionDiagram: React.FC<Props> = ({ setup }) => {
   const drawing = useMemo(() => {
@@ -37,63 +37,58 @@ const BearingSectionDiagram: React.FC<Props> = ({ setup }) => {
     const hPocket = Math.max(setup.pocketGapMm, hLip); // mm
     const rotorTh = Math.max(setup.thicknessMm, 0.1);
     const statorTh = Math.max(setup.statorMm, 0.1);
-    const coneDrop = (rSO - rSI) * Math.tan(angleRad); // mm
 
-    // Model coordinates in mm: x = radius, y increases downward (SVG sense).
-    // Stator ID flat at y = 0; cone drops toward OD.
-    const statorY = (r: number) => {
-      if (r <= rSI) return 0;
-      if (r >= rSO) return coneDrop;
-      return ((r - rSI) / Math.max(rSO - rSI, 1e-9)) * coneDrop;
+    // Model z is up, matching the solid: low at the hole, high at the rim.
+    const coneZ = (r: number) => (r - rInner) * Math.tan(angleRad);
+    const zIn = coneZ(rSI);
+    const zOut = coneZ(rSO);
+    const statorZ = (r: number) => {
+      if (r <= rSI) return zIn;
+      if (r >= rSO) return zOut;
+      return coneZ(r);
     };
+    const zOpen = (r: number) => coneZ(r) + hPocket;
 
-    const yLipIn = -hLip;
-    const yLipOut = coneDrop - hLip;
-    const yOpenIn = statorY(rRI) - hPocket;
-    const yOpenOut = statorY(rRO) - hPocket;
-    const rotorSlope = (yOpenOut - yOpenIn) / Math.max(rRO - rRI, 1e-9);
-    const yROpen = (r: number) => yOpenIn + (r - rRI) * rotorSlope;
-
-    const rBottom: Pt[] = [
-      [rInner, yLipIn],
-      [rRI, yLipIn],
-      [rRI, yOpenIn],
-      [rRO, yOpenOut],
-      [rRO, yLipOut],
-      [rOuter, yLipOut],
+    const rFace: Pt[] = [
+      [rInner, zIn + hLip],
+      [rRI, zIn + hLip],
+      [rRI, zOpen(rRI)],
+      [rRO, zOpen(rRO)],
+      [rRO, zOut + hLip],
+      [rOuter, zOut + hLip],
     ];
     const sTop: Pt[] = [
-      [rInner, statorY(rInner)],
-      [rSI, statorY(rSI)],
-      [rSO, statorY(rSO)],
-      [rOuter, statorY(rOuter)],
+      [rInner, zIn],
+      [rSI, zIn],
+      [rSO, zOut],
+      [rOuter, zOut],
     ];
     const rotorTop: Pt[] = [
-      [rInner, yOpenIn - rotorTh],
-      [rRI, yOpenIn - rotorTh],
-      [rRO, yOpenOut - rotorTh],
-      [rOuter, yOpenOut - rotorTh],
+      [rInner, zOpen(rRI) + rotorTh],
+      [rRI, zOpen(rRI) + rotorTh],
+      [rRO, zOpen(rRO) + rotorTh],
+      [rOuter, zOpen(rRO) + rotorTh],
     ];
-    const statorBot = sTop.map(([x, y]) => [x, y + statorTh] as Pt);
+    const statorBot = sTop.map(([x, z]) => [x, z - statorTh] as Pt);
 
-    const allY = [
+    const allZ = [
       ...rotorTop.map((p) => p[1]),
-      ...rBottom.map((p) => p[1]),
+      ...rFace.map((p) => p[1]),
       ...sTop.map((p) => p[1]),
       ...statorBot.map((p) => p[1]),
     ];
-    const yMin = Math.min(...allY);
-    const yMax = Math.max(...allY);
+    const zMin = Math.min(...allZ);
+    const zMax = Math.max(...allZ);
     const xSpan = Math.max(rOuter - rInner, 1e-6);
-    const ySpan = Math.max(yMax - yMin, 1e-6);
-    const scale = Math.min((W - 2 * PAD) / xSpan, (H - 2 * PAD - 18) / ySpan);
+    const zSpan = Math.max(zMax - zMin, 1e-6);
+    const scale = Math.min((W - 2 * PAD) / xSpan, (H - 2 * PAD - 18) / zSpan);
     const drawnW = xSpan * scale;
-    const drawnH = ySpan * scale;
+    const drawnH = zSpan * scale;
     const x0 = (W - drawnW) / 2 - rInner * scale;
-    const y0 = PAD + ((H - 2 * PAD - 18) - drawnH) / 2 - yMin * scale;
+    const y0 = PAD + ((H - 2 * PAD - 18) - drawnH) / 2 + zMax * scale;
 
     const X = (r: number) => x0 + r * scale;
-    const Y = (y: number) => y0 + y * scale;
+    const Y = (z: number) => y0 - z * scale;
     const mapPts = (pts: Pt[]): Pt[] => pts.map(([r, y]) => [X(r), Y(y)]);
 
     const xI = X(rInner);
@@ -103,11 +98,12 @@ const BearingSectionDiagram: React.FC<Props> = ({ setup }) => {
     const xSO = X(rSO);
     const xRI = X(rRI);
     const xRO = X(rRO);
-    const yMarg = Y((statorY(rSO) + yROpen((rSO + rRO) / 2)) / 2);
-    const yFeedS = Y(statorY(feed));
-    const yFeedR = Y(yROpen(feed));
+    const rM = (rRI + rSI) / 2;
+    const yMarg = Y((statorZ(rM) + zOpen(rM)) / 2);
+    const yFeedS = Y(statorZ(feed));
+    const yFeedR = Y(zOpen(feed));
     const rotorTopM = mapPts(rotorTop);
-    const rBottomM = mapPts(rBottom);
+    const rBottomM = mapPts(rFace);
     const sTopM = mapPts(sTop);
     const statorBotM = mapPts(statorBot);
 
@@ -169,26 +165,26 @@ const BearingSectionDiagram: React.FC<Props> = ({ setup }) => {
               fill="#1f6f8b"
             />
 
-            <line x1={drawing.xSO} y1={drawing.yMarg - 16} x2={drawing.xSO} y2={drawing.yMarg + 16} stroke="#c45c26" strokeWidth={1.4} />
-            <line x1={drawing.xRO} y1={drawing.yMarg - 16} x2={drawing.xRO} y2={drawing.yMarg + 16} stroke="#c45c26" strokeWidth={1.4} />
-            <line x1={drawing.xSO} y1={drawing.yMarg} x2={drawing.xRO} y2={drawing.yMarg} stroke="#c45c26" strokeWidth={1.4} />
-            <text x={(drawing.xSO + drawing.xRO) / 2} y={drawing.yMarg - 5} textAnchor="middle" fontSize={11} fill="#c45c26" fontWeight={650}>
+            <line x1={drawing.xSI} y1={drawing.yMarg - 16} x2={drawing.xSI} y2={drawing.yMarg + 16} stroke="#c45c26" strokeWidth={1.4} />
+            <line x1={drawing.xRI} y1={drawing.yMarg - 16} x2={drawing.xRI} y2={drawing.yMarg + 16} stroke="#c45c26" strokeWidth={1.4} />
+            <line x1={drawing.xSI} y1={drawing.yMarg} x2={drawing.xRI} y2={drawing.yMarg} stroke="#c45c26" strokeWidth={1.4} />
+            <text x={(drawing.xSI + drawing.xRI) / 2} y={drawing.yMarg - 5} textAnchor="middle" fontSize={11} fill="#c45c26" fontWeight={650}>
               lateral movement margin
             </text>
 
             <line
-              x1={drawing.xSI}
+              x1={drawing.xSO}
               y1={drawing.yRotorLabel + 2}
-              x2={drawing.xSI}
+              x2={drawing.xSO}
               y2={drawing.yStatorLabel - 2}
               stroke="#c45c26"
               strokeWidth={1}
               strokeDasharray="3 2"
             />
             <line
-              x1={drawing.xRI}
+              x1={drawing.xRO}
               y1={drawing.yRotorLabel + 2}
-              x2={drawing.xRI}
+              x2={drawing.xRO}
               y2={drawing.yStatorLabel - 2}
               stroke="#c45c26"
               strokeWidth={1}
@@ -217,11 +213,14 @@ const BearingSectionDiagram: React.FC<Props> = ({ setup }) => {
             <text x={drawing.xI + 6} y={drawing.yStatorLabel} fontSize={12} fill="#6b3038">
               stator
             </text>
-            <text x={(drawing.xRO + drawing.xO) / 2} y={drawing.yRotorLabel} textAnchor="middle" fontSize={10} fill="#1f6f8b">
-              flat lip
+            <text x={(drawing.xI + drawing.xRI) / 2} y={drawing.yRotorLabel} textAnchor="middle" fontSize={10} fill="#1f6f8b">
+              low lip
             </text>
             <text x={(drawing.xRI + drawing.xRO) / 2} y={drawing.yRotorLabel} textAnchor="middle" fontSize={10} fill="#1f6f8b">
               conical pocket
+            </text>
+            <text x={(drawing.xRO + drawing.xO) / 2} y={drawing.yRotorLabel} textAnchor="middle" fontSize={10} fill="#1f6f8b">
+              high lip
             </text>
           </>
         )}
@@ -229,8 +228,8 @@ const BearingSectionDiagram: React.FC<Props> = ({ setup }) => {
       {drawing.valid ? (
         <p className="small text-secondary mb-0 mt-2">
           {drawing.labels.scale}. {drawing.labels.lips}. {drawing.labels.seal}. {drawing.labels.margin}.{" "}
-          {drawing.labels.gaps}. Margin is a same-direction shift toward the OD. Rotor lip faces drop toward the stator
-          so the seal is tighter than the open pocket gap.
+          {drawing.labels.gaps}. The inner lip is the low one. Rotor breaks shift toward the hole, so that lower flat
+          is wider and can slide without meeting the cone.
         </p>
       ) : (
         <p className="small text-secondary mb-0 mt-2">Invalid lip / margin / feed combination.</p>

@@ -54,9 +54,10 @@ export type Setup = {
   lipOuterMm: number;
   /**
    * Lateral play offset between rotor and stator lip breaks (mm).
-   * Applied as the *same* radial translation on both edges (not a symmetric inset):
-   * both rotor breaks shift toward the OD by this amount relative to the stator.
-   * ID: rotor flat reaches into the stator cone. OD: rotor cone starts over the stator flat.
+   * Applied as the same radial translation on both edges (not a symmetric inset):
+   * both rotor breaks shift toward the hole, down the cone, by this amount.
+   * Low lip (hole): stator flat continues under the rotor pocket.
+   * High lip (rim): rotor flat continues over the stator cone, where the cone is lower.
    */
   lateralMarginMm: number;
   feedFrac: number;
@@ -130,8 +131,9 @@ type Geometry = {
 
 /**
  * Radii of pocket / lip / seal boundaries (m).
- * Stator lips are the full `lip*Mm` bands. Rotor breaks are the stator breaks
- * translated toward the OD by `lateralMarginMm` (same direction on both edges).
+ * Stator lips are the full `lip*Mm` bands. The cone is low at the hole.
+ * Rotor breaks are the stator breaks translated toward the hole by `lateralMarginMm`
+ * (same direction on both edges), so the wider flat is the lower lip.
  * Viscous sealing uses the flat–flat overlap (`rInner`→`rSealIn`, `rSealOut`→`rOuter`).
  */
 export type LandRadii = {
@@ -142,9 +144,9 @@ export type LandRadii = {
   rStatorLipIn: number;
   /** Stator outer cone ends / flat begins. */
   rStatorLipOut: number;
-  /** Rotor inner flat ends (stator break + margin). */
+  /** Rotor inner flat ends (stator break − margin). */
   rRotorLipIn: number;
-  /** Rotor outer flat begins (stator break + margin). */
+  /** Rotor outer flat begins (stator break − margin). */
   rRotorLipOut: number;
   /** End of inner flat–flat seal (= min of the two inner breaks). */
   rSealIn: number;
@@ -191,13 +193,13 @@ export function landRadiiOf(setup: Setup, geo: Geometry = geometryOf(setup)): La
   const lipIn = Math.max(setup.lipInnerMm, 0) * 1e-3;
   const lipOut = Math.max(setup.lipOuterMm, 0) * 1e-3;
   const margin = Math.max(setup.lateralMarginMm, 0) * 1e-3;
-  if (!(lipOut > margin)) return null;
-  // Stator flat lands (full lip widths).
+  if (!(lipIn > margin)) return null;
+  // Stator flat lands (full lip widths). The inner lip is the low one.
   const rStatorLipIn = geo.rInner + lipIn;
   const rStatorLipOut = geo.rOuter - lipOut;
-  // Same-direction translation toward the OD on both edges (not a mirrored inset).
-  const rRotorLipIn = rStatorLipIn + margin;
-  const rRotorLipOut = rStatorLipOut + margin;
+  // Same-direction translation toward the hole, down the cone (not a mirrored inset).
+  const rRotorLipIn = rStatorLipIn - margin;
+  const rRotorLipOut = rStatorLipOut - margin;
   const feed = feedRadiusM(setup);
   if (!(rStatorLipIn < rStatorLipOut) || !(rRotorLipIn < rRotorLipOut)) return null;
   if (!(rRotorLipIn > geo.rInner) || !(rRotorLipOut < geo.rOuter)) return null;
@@ -386,7 +388,7 @@ function geometryNotes(setup: Setup, geo: Geometry, hLip: number): string[] {
   const lands = landRadiiOf(setup, geo);
   if (!lands) {
     notes.push(
-      "Stator lip widths must exceed the lateral movement margin, and the feed ring must sit between the rotor lip breaks (flat lips with an offset cone→flat transition).",
+      "The inner lip must be wider than the lateral movement margin, and the feed ring must sit between the rotor lip breaks (flat lips with an offset cone→flat transition).",
     );
     return notes;
   }

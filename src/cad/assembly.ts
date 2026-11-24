@@ -6,7 +6,8 @@
  * open inner hole, hollow inside, stiffened by radial vertical ribs. Ribs and rims are 1 mm;
  * the rotor floor and the stator plate are 2 mm.
  * The cone is low at the hole and rises toward the rim. Stator flats continue
- * across the overhang. Rotor breaks sit toward the OD by the lateral margin.
+ * across the overhang. Rotor breaks sit toward the hole by the lateral margin,
+ * so the lower lip is the wide flat and can shift without meeting the cone.
  */
 import { booleans, extrusions, maths, primitives, transforms } from "@jscad/modeling";
 import type { Geom2, Geom3 } from "@jscad/modeling/src/geometries/types";
@@ -52,7 +53,7 @@ export const DISTRIBUTOR_BORE_MM = 10;
 export const DISTRIBUTOR_WALL_MM = 1;
 
 /** Bump when solid-building logic changes so the viewer can force a rebuild after HMR. */
-export const CAD_GEOMETRY_REV = 42;
+export const CAD_GEOMETRY_REV = 43;
 
 /** Target polygonal form error for print STL export (mm). */
 export const STL_FORM_ERROR_MM = 0.01;
@@ -345,11 +346,11 @@ function lipBreaksMm(setup: Setup): { rSI: number; rSO: number; rRI: number; rRO
   const lipIn = Math.max(setup.lipInnerMm, 0);
   const lipOut = Math.max(setup.lipOuterMm, 0);
   const margin = Math.max(setup.lateralMarginMm, 0);
-  if (!(lipOut > margin)) return null;
+  if (!(lipIn > margin)) return null;
   const rSI = rInner + lipIn;
   const rSO = rOuter - lipOut;
-  const rRI = rSI + margin;
-  const rRO = rSO + margin;
+  const rRI = rSI - margin;
+  const rRO = rSO - margin;
   const rStatorIn = rInner - STATOR_OVERHANG_MM;
   const rStatorOut = rOuter + STATOR_OVERHANG_MM;
   if (!(rStatorIn < rSI && rSI < rSO && rSO < rStatorOut)) return null;
@@ -395,7 +396,7 @@ function statorFaceProfile(setup: Setup): Pt2[] {
  * Flats sit that far above the stator flats. The pocket is parallel to the
  * stator cone and higher by the fixed recess (`pocketGapMm` minus the design
  * lip gap), so exaggerating the lip clearance does not stretch the recess.
- * Breaks are the stator breaks shifted toward the OD by the lateral margin.
+ * Breaks are the stator breaks shifted toward the hole by the lateral margin.
  */
 function rotorFaceProfile(setup: Setup, lipClearanceMm: number): Pt2[] {
   const rInner = setup.innerMm / 2;
