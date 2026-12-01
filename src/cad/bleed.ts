@@ -1,5 +1,5 @@
 /**
- * Adjustable bleed on the adaptor's straight mouth.
+ * Adjustable bleed on the adaptor's reduced straight run.
  *
  * Physical role
  * -------------
@@ -32,12 +32,12 @@
  *
  * Why this arrangement
  * --------------------
- * The boss stands on the crown of the straight run (+Z). The adaptor's flat
- * generators are the bottom (−Z); a boss there would stop the part sitting
- * flat. The straight run is a constant Ø32.8/Ø34.8 tube, so the boss does
- * not land on the taper.
+ * The boss stands on the crown of the reduced straight run (+Z). The adaptor's
+ * flat generators are the bottom (−Z); a boss there would stop the part sitting
+ * flat. That run is a constant Ø28.8/Ø30.8 tube, so the boss does not land on
+ * the taper or on the neck that opens to Ø32.8.
  *
- * A sleeve around that 35 mm tube cannot be the valve. A sleeve that will
+ * A sleeve around that tube cannot be the valve. A sleeve that will
  * turn needs ~0.2 mm of clearance, and the leak around that whole
  * circumference is far larger than the bearing flow, so it cannot shut.
  * The seal is a small cone instead. The running clearance is only the
@@ -85,15 +85,18 @@
  *
  * Coordinates are the adaptor's: Z up, the tube runs along −Y, and the large
  * end is the more negative Y. The boss axis is vertical through the middle
- * of the straight run.
+ * of the reduced straight run.
  */
 import { booleans, primitives, transforms } from "@jscad/modeling";
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
 import type { Setup } from "../physics";
 import {
+  ADAPTOR_BODY_ID_MM,
+  ADAPTOR_BODY_STRAIGHT_MM,
   ADAPTOR_FIT_RADIAL_MM,
   ADAPTOR_MOUTH_ID_MM,
   ADAPTOR_MOUTH_STRAIGHT_MM,
+  ADAPTOR_NECK_MM,
   ADAPTOR_TAPER_MM,
   ADAPTOR_WALL_MM,
   BLEED_CONE_HALF_DEG,
@@ -130,32 +133,53 @@ const LUG_H = 2.4;
 const LUG_OUT = 2.2;
 
 export type AdaptorMouth = {
+  /** Centre height of the reduced straight run. */
+  zBody: number;
+  /** Centre height of the Ø32.8 mouth. */
   zLarge: number;
   yMouth: number;
+  /** End of the eccentric taper, start of the reduced straight run. */
   yBell: number;
+  /** End of the reduced straight run, start of the expanding neck. */
+  yNeck: number;
+  /** End of the neck, start of the Ø32.8 straight mouth. */
+  yLip: number;
+  /** Open end of the Ø32.8 mouth. */
   yEnd: number;
+  bodyBoreR: number;
+  bodyOuterR: number;
   largeBoreR: number;
   largeOuterR: number;
   fitR: number;
 };
 
 /**
- * Frame of the large straight mouth. The bleed boss is placed from this so it
- * stays on the constant-diameter run, on the same centre as the eccentric bore.
- * `zLarge` is shifted up from the inlet axis so the large tube and the small
- * spigot share a bottom tangent (the flat the adaptor sits on).
+ * Frame of the adaptor beyond the spigot. The eccentric taper opens to the
+ * reduced straight run, a neck opens that to the mouth, and every circle shares
+ * the spigot's bottom tangent so the piece sits flat. The bleed boss is placed
+ * from the reduced run, where the diameter is constant.
  */
 export function adaptorMouthFrame(setup: Setup): AdaptorMouth {
   const socket = inletSocket(setup);
+  const bodyBoreR = ADAPTOR_BODY_ID_MM / 2;
+  const bodyOuterR = bodyBoreR + ADAPTOR_WALL_MM;
   const largeBoreR = ADAPTOR_MOUTH_ID_MM / 2;
   const largeOuterR = largeBoreR + ADAPTOR_WALL_MM;
   const fitR = socket.inletBoreR - ADAPTOR_FIT_RADIAL_MM;
   const yBell = socket.yMouth - ADAPTOR_TAPER_MM;
+  const yNeck = yBell - ADAPTOR_BODY_STRAIGHT_MM;
+  const yLip = yNeck - ADAPTOR_NECK_MM;
+  const bottom = socket.z - fitR;
   return {
-    zLarge: socket.z + (largeOuterR - fitR),
+    zBody: bottom + bodyOuterR,
+    zLarge: bottom + largeOuterR,
     yMouth: socket.yMouth,
     yBell,
-    yEnd: yBell - ADAPTOR_MOUTH_STRAIGHT_MM,
+    yNeck,
+    yLip,
+    yEnd: yLip - ADAPTOR_MOUTH_STRAIGHT_MM,
+    bodyBoreR,
+    bodyOuterR,
     largeBoreR,
     largeOuterR,
     fitR,
@@ -172,17 +196,17 @@ type BleedStation = AdaptorMouth & {
   halfRad: number;
 };
 
-/** Boss axis at mid-length of the straight run, cone starting on the outer crown. */
+/** Boss axis at mid-length of the reduced straight run, cone starting on its crown. */
 function station(setup: Setup): BleedStation {
   const mouth = adaptorMouthFrame(setup);
   const halfRad = (BLEED_CONE_HALF_DEG * Math.PI) / 180;
   const coneH = (SEAT_R1 - SEAT_R0) / Math.tan(halfRad);
-  const zCrown = mouth.zLarge + mouth.largeOuterR;
+  const zCrown = mouth.zBody + mouth.bodyOuterR;
   const zCone0 = zCrown;
   const zCone1 = zCrown + coneH;
   return {
     ...mouth,
-    y: (mouth.yEnd + mouth.yBell) / 2,
+    y: (mouth.yNeck + mouth.yBell) / 2,
     zCrown,
     zCone0,
     zCone1,
@@ -225,7 +249,7 @@ function radialBox(
  * Add the bleed boss to the finished adaptor tube.
  *
  * The boss blank is a vertical cylinder rooted through the 1 mm wall and a
- * little into the bore, then `borePatch` cuts the Ø32.8 passage back out so
+ * little into the bore, then `borePatch` cuts the Ø28.8 passage back out so
  * the supply path is not blocked. Above the crown: a Ø5.5 throat, the 20°
  * cone seat (small end down), a square well the plug drops into, and a
  * horizontal ±X window pair just above the seat. Lugs for the cap sit under
@@ -235,10 +259,10 @@ export function attachBleed(body: Geom3, setup: Setup, segments: number): Geom3 
   const s = station(setup);
   const segs = Math.max(48, segments);
   const throatR = BLEED_THROAT_MM / 2;
-  const zRoot = s.zLarge + s.largeBoreR - 0.6;
+  const zRoot = s.zBody + s.bodyBoreR - 0.6;
   const boss = zCyl(BOSS_R, zRoot, s.zBossTop, 0, s.y, segs);
-  const borePatch = aimedCylinder(s.largeBoreR, 22, [0, s.y, s.zLarge], [0, 1, 0], segs);
-  const throat = zCyl(throatR, s.zLarge + s.largeBoreR - 1.2, s.zCone0 + 0.25, 0, s.y, segs);
+  const borePatch = aimedCylinder(s.bodyBoreR, 22, [0, s.y, s.zBody], [0, 1, 0], segs);
+  const throat = zCyl(throatR, s.zBody + s.bodyBoreR - 1.2, s.zCone0 + 0.25, 0, s.y, segs);
   const cone = verticalFrustum(0, s.y, s.zCone0, s.zCone1, SEAT_R0, SEAT_R1, segs);
   const well = primitives.cuboid({
     center: [0, s.y, (s.zCone1 + s.zBossTop + 1) / 2],

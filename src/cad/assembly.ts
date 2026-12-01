@@ -11,10 +11,14 @@ import type { Setup } from "../physics";
 import { buildAdaptor } from "./adaptor";
 import { buildBleedCap, buildBleedPlug } from "./bleed";
 import { buildDisk, washerBayCount } from "./disk";
+import { loadCachedSolid } from "./geometryCache";
 import {
+  ADAPTOR_BODY_ID_MM,
+  ADAPTOR_BODY_STRAIGHT_MM,
   ADAPTOR_FIT_RADIAL_MM,
   ADAPTOR_MOUTH_ID_MM,
   ADAPTOR_MOUTH_STRAIGHT_MM,
+  ADAPTOR_NECK_MM,
   ADAPTOR_SPIGOT_MM,
   ADAPTOR_TAPER_MM,
   ADAPTOR_WALL_MM,
@@ -58,9 +62,12 @@ import {
 } from "./stator";
 
 export {
+  ADAPTOR_BODY_ID_MM,
+  ADAPTOR_BODY_STRAIGHT_MM,
   ADAPTOR_FIT_RADIAL_MM,
   ADAPTOR_MOUTH_ID_MM,
   ADAPTOR_MOUTH_STRAIGHT_MM,
+  ADAPTOR_NECK_MM,
   ADAPTOR_SPIGOT_MM,
   ADAPTOR_TAPER_MM,
   ADAPTOR_WALL_MM,
@@ -102,8 +109,64 @@ export {
 };
 export type { DistributorConeLayout };
 
-/** Bump when solid-building logic changes so the viewer can force a rebuild after HMR. */
-export const CAD_GEOMETRY_REV = 73;
+/**
+ * Version of each solid. Bump the one piece whose builder changed.
+ * A parameter edit rebuilds only the pieces that read that parameter.
+ */
+export const PART_REV = {
+  disk: 1,
+  stator: 1,
+  adaptor: 2,
+  bleedPlug: 2,
+  bleedCap: 2,
+} as const;
+
+export type AssemblyPart = keyof typeof PART_REV;
+
+/** Joined piece versions. The viewer reloads when any piece version changes. */
+export const CAD_GEOMETRY_REV = `${PART_REV.disk}.${PART_REV.stator}.${PART_REV.adaptor}.${PART_REV.bleedPlug}.${PART_REV.bleedCap}`;
+
+/** Setup fields the hovering disk actually reads. Other setup edits leave it cached. */
+const DISK_SETUP = [
+  "innerMm",
+  "outerMm",
+  "angleDeg",
+  "thicknessMm",
+  "gapUm",
+  "pocketGapMm",
+  "lipInnerMm",
+  "lipOuterMm",
+  "lateralMarginMm",
+] as const satisfies readonly (keyof Setup)[];
+
+/** Setup fields the stator and distributor read. Orifice diameter is passed beside these. */
+const STATOR_SETUP = [
+  "innerMm",
+  "outerMm",
+  "angleDeg",
+  "nOrifices",
+  "feedFrac",
+  "lipInnerMm",
+  "lipOuterMm",
+  "lateralMarginMm",
+] as const satisfies readonly (keyof Setup)[];
+
+/** Setup fields that move the inlet socket, and therefore the adaptor and bleed parts. */
+const SOCKET_SETUP = [
+  "innerMm",
+  "outerMm",
+  "angleDeg",
+  "feedFrac",
+  "lipInnerMm",
+  "lipOuterMm",
+  "lateralMarginMm",
+] as const satisfies readonly (keyof Setup)[];
+
+function pickedSetup(setup: Setup, fields: readonly (keyof Setup)[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const field of fields) out[field] = setup[field];
+  return out;
+}
 
 /** Target polygonal form error for print STL export (mm). */
 export const STL_FORM_ERROR_MM = 0.01;
@@ -157,7 +220,7 @@ export type AssemblySolids = {
   /** Fused stator plate, underside ribs, and distributor plenum. */
   stator: Geom3;
   /**
-   * Eccentric supply tube, plus the bleed boss on the straight mouth.
+   * Eccentric supply tube, plus the bleed boss on the reduced straight run.
    * The boss vents the bore to atmosphere when the plug is lifted. See bleed.ts.
    */
   adaptor: Geom3;
@@ -182,31 +245,17 @@ export type AssemblyParams = {
   segments?: number;
 };
 
-type AssemblyCacheEntry = {
-  key: string;
-  solids: AssemblySolids;
-};
-
-let assemblyCache: AssemblyCacheEntry | null = null;
-
-function assemblyCacheKey(params: AssemblyParams): string {
-  return JSON.stringify({
-    rev: CAD_GEOMETRY_REV,
-    setup: params.setup,
-    gapMm: params.gapMm,
-    orificeMm: params.orificeMm,
-    washerMm: params.washerMm,
-    segments: params.segments ?? null,
-  });
+function cachedPart(
+  part: AssemblyPart,
+  inputs: unknown,
+  build: () => Geom3 | Promise<Geom3>,
+): Promise<{ solid: Geom3; source: "memory" | "browser" | "built" }> {
+  return loadCachedSolid(part, PART_REV[part], inputs, build);
 }
 
-/** Build assembly solids (cached). Yields between heavy CSG steps so the UI can paint. */
+/** Build assembly solids. Each piece is reused until its version or its own inputs change. */
 export async function getCachedAssembly(params: AssemblyParams): Promise<AssemblySolids> {
-  const key = assemblyCacheKey(params);
-  if (assemblyCache && assemblyCache.key === key) return assemblyCache.solids;
-  const solids = await buildAssembly(params);
-  assemblyCache = { key, solids };
-  return solids;
+  return buildAssembly(params);
 }
 
 export async function buildAssembly(params: AssemblyParams): Promise<AssemblySolids> {
@@ -214,15 +263,32 @@ export async function buildAssembly(params: AssemblyParams): Promise<AssemblySol
   const segments = params.segments ?? previewSegmentsForSetup(setup);
   const gap = params.gapMm;
 
-  const disk = await buildDisk(setup, gap, washerMm, segments);
-  await yieldToUi();
+  const disk = await cachedPart("disk", { ...pickedSetup(setup, DISK_SETUP), gapMm: gap, washerMm, segments }, () =>
+    buildDisk(setup, gap, washerMm, segments),
+  );
+  if (disk.source === "built") await yieldToUi();
 
-  const stator = await buildStator({ setup, orificeMm, washerMm, bodySegments: segments });
-  const adaptor = buildAdaptor(setup, segments);
-  const bleedPlug = buildBleedPlug(setup, segments);
-  const bleedCap = buildBleedCap(setup, segments);
+  const stator = await cachedPart(
+    "stator",
+    { ...pickedSetup(setup, STATOR_SETUP), orificeMm, washerMm, segments },
+    () => buildStator({ setup, orificeMm, washerMm, bodySegments: segments }),
+  );
+  if (stator.source === "built") await yieldToUi();
 
-  return { disk, stator, adaptor, bleedPlug, bleedCap };
+  const socket = { ...pickedSetup(setup, SOCKET_SETUP), segments };
+  const adaptor = await cachedPart("adaptor", socket, () => buildAdaptor(setup, segments));
+  if (adaptor.source === "built") await yieldToUi();
+  const bleedPlug = await cachedPart("bleedPlug", socket, () => buildBleedPlug(setup, segments));
+  if (bleedPlug.source === "built") await yieldToUi();
+  const bleedCap = await cachedPart("bleedCap", socket, () => buildBleedCap(setup, segments));
+
+  return {
+    disk: disk.solid,
+    stator: stator.solid,
+    adaptor: adaptor.solid,
+    bleedPlug: bleedPlug.solid,
+    bleedCap: bleedCap.solid,
+  };
 }
 
 /** STL disk: high-res contact floor only; ribs/rim at preview resolution. */

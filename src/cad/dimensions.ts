@@ -69,8 +69,11 @@ export const INLET_FLARE_WIDTH_MM = 30;
  */
 export const INLET_EXTENSION_MM = 25;
 
-/** Adaptor mouth bore (mm). The eccentric taper opens up to this. */
+/** Open-end bore (mm). The neck expands up to this. */
 export const ADAPTOR_MOUTH_ID_MM = 32.8;
+
+/** Bore of the straight run after the eccentric taper (mm). Four millimetres under the open end. */
+export const ADAPTOR_BODY_ID_MM = 28.8;
 
 /** Adaptor wall (mm). Same skin as the distributor. */
 export const ADAPTOR_WALL_MM = DISTRIBUTOR_WALL_MM;
@@ -89,11 +92,20 @@ export const INLET_RELEASE_DEG = 15;
 
 /**
  * Length of the eccentric taper (mm). The whole diameter growth is on one side,
- * so this length keeps that wall near 30° from the tube axis.
+ * up to `ADAPTOR_BODY_ID_MM`, so the bottom stays a straight generator.
  */
 export const ADAPTOR_TAPER_MM = 40;
 
-/** Straight tube of the mouth diameter beyond the taper (mm). */
+/** Straight run at `ADAPTOR_BODY_ID_MM` (mm), between the eccentric taper and the neck. */
+export const ADAPTOR_BODY_STRAIGHT_MM = 30;
+
+/**
+ * Length of the neck that opens from `ADAPTOR_BODY_ID_MM` to `ADAPTOR_MOUTH_ID_MM` (mm).
+ * The bottom stays on the same tangent, so the 4 mm of diameter growth is on the top.
+ */
+export const ADAPTOR_NECK_MM = 10;
+
+/** Straight tube of the mouth diameter beyond the neck (mm). */
 export const ADAPTOR_MOUTH_STRAIGHT_MM = 30;
 
 /**

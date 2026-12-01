@@ -3,7 +3,9 @@ import { Button, Form } from "react-bootstrap";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import {
+  ADAPTOR_BODY_STRAIGHT_MM,
   ADAPTOR_MOUTH_STRAIGHT_MM,
+  ADAPTOR_NECK_MM,
   ADAPTOR_TAPER_MM,
   INLET_EXTENSION_MM,
   INLET_FLARE_MM,
@@ -95,7 +97,16 @@ function readStoredSectionXzY(): number {
 function sectionXzRangeMm(outerMm: number): { min: number; max: number } {
   const rim = outerMm / 2 + STATOR_OUTER_OVERHANG_MM;
   return {
-    min: -rim - INLET_EXTENSION_MM - INLET_NECK_MM - INLET_FLARE_MM - ADAPTOR_TAPER_MM - ADAPTOR_MOUTH_STRAIGHT_MM - 5,
+    min:
+      -rim -
+      INLET_EXTENSION_MM -
+      INLET_NECK_MM -
+      INLET_FLARE_MM -
+      ADAPTOR_TAPER_MM -
+      ADAPTOR_BODY_STRAIGHT_MM -
+      ADAPTOR_NECK_MM -
+      ADAPTOR_MOUTH_STRAIGHT_MM -
+      5,
     max: rim + 5,
   };
 }
@@ -293,6 +304,7 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
   const bodySegs = useMemo(() => previewSegmentsForSetup(setup), [setup]);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
+  const meshedSolid = useRef<Partial<Record<PartKey, object>>>({});
   const clipRef = useRef<SectionClip>({ yz: sectionYz, xz: sectionXz, yMm: sectionXzYClamped });
   clipRef.current = { yz: sectionYz, xz: sectionXz, yMm: sectionXzYClamped };
   const stale = pendingSig !== builtSig || builtRev !== CAD_GEOMETRY_REV;
@@ -420,9 +432,6 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
       });
       if (cancel || !view.current) return;
 
-      disposeObject(live.content);
-      live.content.clear();
-
       const parts: { key: PartKey; solid: typeof solids.disk; color: number; roughness: number }[] = [
         { key: "stator", solid: solids.stator, color: 0x5f6f82, roughness: 0.55 },
         { key: "disk", solid: solids.disk, color: 0xd4a24c, roughness: 0.62 },
@@ -432,10 +441,17 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
       ];
       const shown = visibleRef.current;
       for (const part of parts) {
+        const existing = live.content.getObjectByName(part.key);
+        if (existing && meshedSolid.current[part.key] === part.solid) continue;
+        if (existing) {
+          live.content.remove(existing);
+          disposeObject(existing);
+        }
         const mesh = meshFromGeom3(part.solid, part.color, part.roughness);
         mesh.name = part.key;
         mesh.visible = shown[part.key];
         live.content.add(mesh);
+        meshedSolid.current[part.key] = part.solid;
         // Yield between meshing parts so the tab stays interactive.
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
         if (cancel) return;
@@ -531,7 +547,8 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
     }
   };
 
-  // Solid-building HMR does not change setup params — rebuild automatically when assembly.ts updates.
+  // Solid-building HMR does not change setup params. A piece-version change reloads the view;
+  // unchanged pieces come back from the cache.
   useEffect(() => {
     const hot = (import.meta as ImportMeta & {
       hot?: { accept: (dep: string, cb: () => void) => void };
