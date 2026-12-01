@@ -120,7 +120,7 @@ export type { DistributorConeLayout };
 export const PART_REV = {
   disk: 1,
   stator: 1,
-  adaptor: 4,
+  adaptor: 5,
   bleedPlug: 3,
   bleedCap: 3,
 } as const;
