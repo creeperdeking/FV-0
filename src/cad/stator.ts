@@ -402,6 +402,10 @@ export async function buildStator(args: {
   const coneSegs = Math.max(8, Math.min(16, Math.round(bodySegments / 3)));
   const rAirBot = Math.min(coneRadiusAt(holeR, zRef, zTubeCenter, tanHalf), boreR * 0.85);
   const rAirTop = coneRadiusAt(holeR, zRef, zRef + marginInner, tanHalf);
+  // Kept so the inlet, which is unioned afterwards, cannot fill these openings back in.
+  const airways: Geom3[] = [];
+  // Slightly inside the cone wall. The inlet is cut to this so it overlaps the wall and fuses, without covering the cone.
+  const coneBites: Geom3[] = [];
 
   for (let i = 0; i < Math.max(setup.nOrifices, 0); i += 1) {
     const theta = orificeTheta(i, setup.nOrifices);
@@ -411,6 +415,10 @@ export async function buildStator(args: {
     const frustum = verticalFrustum(x, y, zConeBot, zConeTop, rConeBot, rConeTop, coneSegs);
     body = booleans.union(body, booleans.subtract(frustum, boreCut));
     const airway = verticalFrustum(x, y, zTubeCenter, zRef + marginInner, rAirBot, Math.max(rAirTop, holeR), coneSegs);
+    airways.push(airway);
+    coneBites.push(
+      verticalFrustum(x, y, zConeBot - 0.4, zConeTop, Math.max(0.2, rConeBot - 0.35), Math.max(0.2, rConeTop - 0.35), coneSegs),
+    );
     body = booleans.subtract(body, airway);
     await yieldToUi();
   }
@@ -440,20 +448,28 @@ export async function buildStator(args: {
     z: zTubeCenter,
     segments: Math.max(tubeSegs, 24),
   });
-  body = booleans.union(body, booleans.subtract(booleans.union(inletShell, neckShell, flare.shell), boreCut));
   // Enlarged bore stops at the step. The torus-sized bore runs the neck, and the flare bore opens across the ring.
+  // These cuts stay on the inlet. Applied to the whole stator they would carve the cones beside the mouth.
   const yLargeBoreStop = yStep;
   const yLargeBoreFree = yMouth - 0.5;
   const yBoreStop = yCenter + Math.min(0.8, boreR * 0.3);
   const yBoreFree = yLargeBoreStop - 0.35;
-  body = booleans.subtract(
-    body,
+  let inletSolid = booleans.subtract(
+    booleans.union(inletShell, neckShell, flare.shell),
     booleans.union(
+      boreCut,
       aimedCylinder(inletBoreR, yLargeBoreStop - yLargeBoreFree, atInlet((yLargeBoreFree + yLargeBoreStop) / 2), inletDir, tubeSegs),
       aimedCylinder(boreR, yBoreStop - yBoreFree, atInlet((yBoreFree + yBoreStop) / 2), inletDir, tubeSegs),
       flare.bore,
     ),
   );
+  // The wide flare would otherwise cover the cones beside the inlet. Stop it inside each cone wall.
+  if (coneBites.length > 0) {
+    inletSolid = booleans.subtract(inletSolid, coneBites.length === 1 ? coneBites[0]! : booleans.union(...coneBites));
+  }
+  body = booleans.union(body, inletSolid);
+  // The inlet wall can still cross a cone opening. Open those again without touching the cone wall.
+  if (airways.length > 0) body = booleans.subtract(body, airways.length === 1 ? airways[0]! : booleans.union(...airways));
   await yieldToUi();
 
   // The inlet tube stands 1 mm lower than the torus tube. A flat ring under the
