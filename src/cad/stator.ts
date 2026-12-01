@@ -222,7 +222,7 @@ async function addMirroredStatorWalls(
     wallH: number;
     washerMm: number;
     segments: number;
-    /** Torus volume the ribs must stay out of. They end on its surface, inside the tube wall. */
+    /** Torus volume the ribs, rim, and retainer must stay out of. They end inside the tube wall. */
     ribClip: Geom3;
   },
 ): Promise<Geom3> {
@@ -237,13 +237,17 @@ async function addMirroredStatorWalls(
   const top = (z: number) => z;
 
   const rRim = Math.max(rInner + 3 * skin, rOuter - OUTER_RIM_INSET_MM);
-  const outerRim = revolveWall(sliceProfile(face, rRim - skin, rRim), heel, top, segments);
+  // The rim and the retainer are full circles, so where they cross the tube they stop in the wall, like the ribs.
+  const outerRim = booleans.subtract(revolveWall(sliceProfile(face, rRim - skin, rRim), heel, top, segments), ribClip);
 
   const fit = WASHER_FIT_CLEARANCE_MM;
   const washerD = Math.max(washerMm, skin * 2);
   const rMid = 0.5 * (rInner + rOuter);
   const rWasherIn = Math.max(rInner + skin, rMid - washerD / 2 - fit);
-  const retainer = revolveWall(sliceProfile(face, rWasherIn - skin, rWasherIn), heel, top, segments);
+  const retainer = booleans.subtract(
+    revolveWall(sliceProfile(face, rWasherIn - skin, rWasherIn), heel, top, segments),
+    ribClip,
+  );
 
   let stator = booleans.union(plate, outerRim, retainer);
   await yieldToUi();
