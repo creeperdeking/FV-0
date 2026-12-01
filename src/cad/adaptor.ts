@@ -6,7 +6,14 @@
 import { booleans, hulls } from "@jscad/modeling";
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
 import type { Setup } from "../physics";
-import { ADAPTOR_FIT_RADIAL_MM, ADAPTOR_MOUTH_ID_MM, ADAPTOR_SPIGOT_MM, ADAPTOR_TAPER_MM, ADAPTOR_WALL_MM } from "./dimensions";
+import {
+  ADAPTOR_FIT_RADIAL_MM,
+  ADAPTOR_MOUTH_ID_MM,
+  ADAPTOR_MOUTH_STRAIGHT_MM,
+  ADAPTOR_SPIGOT_MM,
+  ADAPTOR_TAPER_MM,
+  ADAPTOR_WALL_MM,
+} from "./dimensions";
 import { aimedCylinder } from "./shape";
 import { inletSocket } from "./stator";
 
@@ -21,7 +28,8 @@ function adaptorSpigotLenMm(socketMm: number): number {
 
 /**
  * Separate adaptor. A round spigot slips into the inlet. Beyond the rim an
- * eccentric taper opens to `ADAPTOR_MOUTH_ID_MM`. Both cylinders are tangent
+ * eccentric taper opens to `ADAPTOR_MOUTH_ID_MM`, then a straight run of
+ * `ADAPTOR_MOUTH_STRAIGHT_MM` continues that bore. Both cylinders are tangent
  * to the same bottom plane (−Z), so that side is straight and the piece can
  * lie on it. The flare grows upward, outside the plate.
  */
@@ -40,22 +48,24 @@ export function buildAdaptor(setup: Setup, segments: number): Geom3 {
   const spigotLen = adaptorSpigotLenMm(socket.yStep - yMouth);
   const yTip = yMouth + spigotLen;
   const yBell = yMouth - ADAPTOR_TAPER_MM;
+  const yEnd = yBell - ADAPTOR_MOUTH_STRAIGHT_MM;
   const span = (r: number, y0: number, y1: number, zc: number) =>
     aimedCylinder(r, Math.abs(y1 - y0), [0, (y0 + y1) / 2, zc], dir, segs);
 
   // Spigot stays a true cylinder inside the inlet. The hull starts at the rim, so the
-  // flare cannot swell the inserted length and meet the inlet wall.
+  // flare cannot swell the inserted length and meet the inlet wall. The large cylinder
+  // continues past the taper as the straight mouth.
   const spigot = span(fitR, yTip, yMouth - 0.2, z);
   const taper = hulls.hull(
     span(fitR, yMouth - 0.35, yMouth - 0.05, z),
-    span(largeOuterR, yBell, yBell + 0.4, zLarge),
+    span(largeOuterR, yEnd, yBell + 0.4, zLarge),
   );
   const shell = booleans.union(spigot, taper);
   // Bore is a union, not one hull: hulling the large mouth back to the spigot tip would cone the spigot open.
   const boreSpigot = span(smallBoreR, yTip + 0.45, yMouth - 0.25, z);
   const boreTaper = hulls.hull(
     span(smallBoreR, yMouth - 0.4, yMouth - 0.05, z),
-    span(largeBoreR, yBell - 0.5, yBell + 0.2, zLarge),
+    span(largeBoreR, yEnd - 0.5, yBell + 0.2, zLarge),
   );
   return booleans.subtract(shell, booleans.union(boreSpigot, boreTaper));
 }

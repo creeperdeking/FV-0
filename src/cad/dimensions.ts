@@ -62,5 +62,8 @@ export const ADAPTOR_FIT_RADIAL_MM = 0.2;
  */
 export const ADAPTOR_TAPER_MM = 40;
 
+/** Straight tube of the mouth diameter beyond the taper (mm). */
+export const ADAPTOR_MOUTH_STRAIGHT_MM = 30;
+
 /** How far the spigot is meant to enter the inlet (mm), shortened if the socket is shorter. */
 export const ADAPTOR_SPIGOT_MM = 12;

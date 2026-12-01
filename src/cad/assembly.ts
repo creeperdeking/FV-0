@@ -12,6 +12,7 @@ import { buildDisk, washerBayCount } from "./disk";
 import {
   ADAPTOR_FIT_RADIAL_MM,
   ADAPTOR_MOUTH_ID_MM,
+  ADAPTOR_MOUTH_STRAIGHT_MM,
   ADAPTOR_SPIGOT_MM,
   ADAPTOR_TAPER_MM,
   ADAPTOR_WALL_MM,
@@ -47,6 +48,7 @@ import {
 export {
   ADAPTOR_FIT_RADIAL_MM,
   ADAPTOR_MOUTH_ID_MM,
+  ADAPTOR_MOUTH_STRAIGHT_MM,
   ADAPTOR_SPIGOT_MM,
   ADAPTOR_TAPER_MM,
   ADAPTOR_WALL_MM,
@@ -79,7 +81,7 @@ export {
 export type { DistributorConeLayout };
 
 /** Bump when solid-building logic changes so the viewer can force a rebuild after HMR. */
-export const CAD_GEOMETRY_REV = 49;
+export const CAD_GEOMETRY_REV = 50;
 
 /** Target polygonal form error for print STL export (mm). */
 export const STL_FORM_ERROR_MM = 0.01;
