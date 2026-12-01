@@ -1,15 +1,91 @@
 /**
- * Bleed on the adaptor's straight mouth.
+ * Adjustable bleed on the adaptor's straight mouth.
  *
- * A boss on the top (clear of the flat bottom) has a cone seat opening into the bore.
- * The printed plug carries a plain M3 nut. The printed cap bayonets onto the boss.
- * An M3×16 socket-head screw drops through the cap and threads into that nut.
- * Clockwise, viewed from above, climbs the nut and lifts the plug off the seat.
- * The thread holds it there. Backing the screw off lets the plug fall shut.
+ * Physical role
+ * -------------
+ * The adaptor carries supply air from the large mouth into the distributor.
+ * This bleed is a side branch from that bore to atmosphere, upstream of the
+ * stator. Opening it dumps part of the supply, so plenum pressure falls
+ * without touching the pump. It is in parallel with the bearing, not a
+ * throttle in the main passage.
  *
- * Hardware, not printed: one M3×16 socket-head cap screw and one plain M3 nut.
- * The nut slides into the plug before the plug goes into the boss. The screw
- * goes in last, from the top, after the cap is locked.
+ * On the Small prototype the bearing uses about 15 L/min at only ~0.003 bar.
+ * A hole of a few millimetres passes a similar flow. A sub-millimetre needle
+ * passes well under 1 L/min here, so it would not be a useful setting. The
+ * throat (`BLEED_THROAT_MM`, 5.5 mm) is the full-open stop. Smaller settings
+ * come from the cone gap, not from a finer hole.
+ *
+ * Air path
+ * --------
+ * Shut: the plug cone is seated. The only route out of the bore is the
+ * distributor.
+ * Open: bore → throat through the tube wall → annular gap around the lifted
+ * cone → square well → two round windows on the ±X sides of the boss →
+ * atmosphere. The windows are larger than the throat, so they do not set
+ * the rate. At a small lift the cone gap is the restrictor. Near full lift
+ * the throat is smaller than that gap and takes over.
+ *
+ * Cone gap. Half-angle α = `BLEED_CONE_HALF_DEG` (20°). An axial lift h opens
+ * a gap h·sin(α) normal to the seat. The flow area is about π·D·h·sin(α),
+ * with D the local seat diameter (between Ø6.5 and Ø9.5). Full travel is
+ * `BLEED_LIFT_MM` (4 mm).
+ *
+ * Why this arrangement
+ * --------------------
+ * The boss stands on the crown of the straight run (+Z). The adaptor's flat
+ * generators are the bottom (−Z); a boss there would stop the part sitting
+ * flat. The straight run is a constant Ø32.8/Ø34.8 tube, so the boss does
+ * not land on the taper.
+ *
+ * A sleeve around that 35 mm tube cannot be the valve. A sleeve that will
+ * turn needs ~0.2 mm of clearance, and the leak around that whole
+ * circumference is far larger than the bearing flow, so it cannot shut.
+ * The seal is a small cone instead. The running clearance is only the
+ * square stem in the square well (0.4 mm per side), which is a guide, not
+ * the seal.
+ *
+ * The plug must not spin when the screw turns, or the nut would turn with
+ * it and the lift would not change. The stem is square and the well is
+ * square, so the plug can only slide on Z. The nut sits in a hex pocket in
+ * the stem, flats facing the side slot, so the nut itself cannot rotate
+ * either. The screw head is above the cap, where a hex key can reach it.
+ * The cap's centre hole is clearance only. The head bears on the roof.
+ *
+ * Kinematics, viewed from above (right-hand M3):
+ *   Clockwise advances the screw downward. The head is stopped by the cap,
+ *   so the nut climbs the screw and the plug lifts. That OPENS the bleed.
+ *   This is the opposite of a faucet, where clockwise pushes a washer shut.
+ *   The thread holds the plug up. Air force on the seat is negligible at
+ *   the design pressure (a few millinewtons), so the thread, not the
+ *   pressure, keeps the setting.
+ *   Counter-clockwise walks the nut down. Gravity also pulls the plug onto
+ *   the seat, because the boss is on top. Press the key down while closing
+ *   so the head stays on the roof; otherwise the screw backs out and the
+ *   plug stays where it is. Once the plug is seated, more counter-clockwise
+ *   only lifts the head off the cap. The plug remains shut.
+ *
+ * `SHOWN_LIFT_MM` (0.15 mm) is not an operating point. The plug solid is
+ * drawn that far off the seat so it does not occupy the same volume as the
+ * adaptor. Seating it is the last of the counter-clockwise travel, with the
+ * hex key pressed down so the head stays on the cap.
+ *
+ * Hardware, not printed: one M3×`BLEED_SCREW_LENGTH_MM` socket-head cap
+ * screw and one plain M3 nut (5.5 mm across flats, 2.4 mm thick). The 16 mm
+ * length still has thread in the nut at both ends of the 4 mm travel, and
+ * the hole under the nut is long enough for the tip when the plug is up.
+ *
+ * Assembly
+ * --------
+ * 1. Slide the nut into the plug's +X slot until it sits in the hex.
+ * 2. Drop the plug into the boss, cone down. The square stem fits the well
+ *    in one orientation. The cone (Ø9.5) passes the square well (11.2 mm).
+ * 3. Set the cap on with its entry slots over the lugs (40° from the locked
+ *    position), push down, and turn toward the lugs until the stop.
+ * 4. Insert the screw from the top and catch the nut.
+ *
+ * Coordinates are the adaptor's: Z up, the tube runs along −Y, and the large
+ * end is the more negative Y. The boss axis is vertical through the middle
+ * of the straight run.
  */
 import { booleans, primitives, transforms } from "@jscad/modeling";
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
@@ -33,7 +109,11 @@ const NUT_POCKET_FLATS_MM = NUT_FLATS_MM + 0.4;
 const NUT_POCKET_THICK_MM = NUT_THICK_MM + 0.4;
 const SCREW_HOLE_R = 1.8;
 
-/** Plug is drawn this far off the seat so the two printed solids do not occupy the same space. */
+/**
+ * Axial gap between the drawn plug and the seat (mm).
+ * Keeps the two solids from occupying the same volume. The plug reaches the
+ * seat by the counter-clockwise travel, not by this offset.
+ */
 const SHOWN_LIFT_MM = 0.15;
 
 const SEAT_R0 = 3.25;
@@ -59,7 +139,12 @@ export type AdaptorMouth = {
   fitR: number;
 };
 
-/** Straight-mouth frame shared by the adaptor tube and the bleed. */
+/**
+ * Frame of the large straight mouth. The bleed boss is placed from this so it
+ * stays on the constant-diameter run, on the same centre as the eccentric bore.
+ * `zLarge` is shifted up from the inlet axis so the large tube and the small
+ * spigot share a bottom tangent (the flat the adaptor sits on).
+ */
 export function adaptorMouthFrame(setup: Setup): AdaptorMouth {
   const socket = inletSocket(setup);
   const largeBoreR = ADAPTOR_MOUTH_ID_MM / 2;
@@ -87,6 +172,7 @@ type BleedStation = AdaptorMouth & {
   halfRad: number;
 };
 
+/** Boss axis at mid-length of the straight run, cone starting on the outer crown. */
 function station(setup: Setup): BleedStation {
   const mouth = adaptorMouthFrame(setup);
   const halfRad = (BLEED_CONE_HALF_DEG * Math.PI) / 180;
@@ -135,7 +221,16 @@ function radialBox(
   return transforms.translate([0, yBoss, 0], transforms.rotateZ(angle, transforms.translate([0, -yBoss, 0], box)));
 }
 
-/** Union the boss and lugs, then cut the seat, the square well, and the side vents. */
+/**
+ * Add the bleed boss to the finished adaptor tube.
+ *
+ * The boss blank is a vertical cylinder rooted through the 1 mm wall and a
+ * little into the bore, then `borePatch` cuts the Ø32.8 passage back out so
+ * the supply path is not blocked. Above the crown: a Ø5.5 throat, the 20°
+ * cone seat (small end down), a square well the plug drops into, and a
+ * horizontal ±X window pair just above the seat. Lugs for the cap sit under
+ * the top rim, on ±Y, so the windows do not cut them.
+ */
 export function attachBleed(body: Geom3, setup: Setup, segments: number): Geom3 {
   const s = station(setup);
   const segs = Math.max(48, segments);
@@ -162,7 +257,20 @@ function lugPair(s: BleedStation): Geom3 {
   return booleans.union(mk(0), mk(Math.PI));
 }
 
-/** Cone plug, shown just off the seat. The nut pocket is the side slot near the top. */
+/**
+ * Printed plug: cone, square stem, and the captive M3 nut.
+ *
+ * The cone matches the seat and is drawn `SHOWN_LIFT_MM` above it. The tip is
+ * truncated so it cannot land in the throat before the cone faces meet; a
+ * ledge in the seat (throat Ø5.5, cone starting at Ø6.5) is the same guard.
+ * The stem starts above that ledge. It is wider than the seat, so if it
+ * descended into the cone mouth it would embed in the boss.
+ *
+ * The nut pocket is a hex with flats facing ±Y and a slot out the +X face.
+ * The screw hole is Ø3.6 through the top of the stem, through the nut, and
+ * 8 mm below it for the screw tip at full lift. Nothing here is threaded in
+ * resin. The metal nut is the thread.
+ */
 export function buildBleedPlug(setup: Setup, segments: number): Geom3 {
   const s = station(setup);
   const segs = Math.max(48, segments);
@@ -191,7 +299,20 @@ export function buildBleedPlug(setup: Setup, segments: number): Geom3 {
   return booleans.subtract(booleans.union(cone, stem), booleans.union(nut, slot, screw));
 }
 
-/** Bayonet cap. The screw head bears on the roof; the hole below it is clearance only. */
+/**
+ * Printed cap. It does not meter the air. It gives the screw head a fixed seat
+ * and keeps that seat on the boss while the plug climbs the screw.
+ *
+ * The skirt clears the boss by 0.5 mm radially. Two lugs on the boss are drawn
+ * locked, at 0° and 180° (local +Y and −Y). The skirt is cut with entry slots
+ * 40° away and a short chain of pockets between the slot and the lug, which is
+ * the quarter-turn the cap travels. Stops just past the locked angle keep it
+ * from spinning on around and falling off the other way. Turn back to the
+ * entry slots to take it off.
+ *
+ * The roof hole is Ø3.6, a clearance fit on an M3 screw. The head bears on the
+ * top face of the roof. There is no thread in the cap.
+ */
 export function buildBleedCap(setup: Setup, segments: number): Geom3 {
   const s = station(setup);
   const segs = Math.max(48, segments);

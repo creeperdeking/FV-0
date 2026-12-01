@@ -3,7 +3,8 @@
  * Solids are Z-up; convert with jscadToThree for the viewer.
  *
  * Each piece is built in its own module: `disk.ts`, `stator.ts` (plate and
- * distributor), and `adaptor.ts`. Shared flying-face geometry lives in `shape.ts`.
+ * distributor), `adaptor.ts`, and the bleed plug and cap in `bleed.ts`.
+ * Shared flying-face geometry lives in `shape.ts`.
  */
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
 import type { Setup } from "../physics";
@@ -141,11 +142,20 @@ export type AssemblySolids = {
   disk: Geom3;
   /** Fused stator plate, underside ribs, and distributor plenum. */
   stator: Geom3;
-  /** Eccentric tube slipped into the distributor inlet, with the bleed boss. */
+  /**
+   * Eccentric supply tube, plus the bleed boss on the straight mouth.
+   * The boss vents the bore to atmosphere when the plug is lifted. See bleed.ts.
+   */
   adaptor: Geom3;
-  /** Cone plug that seats in the bleed boss. An M3 nut slides into its side pocket. */
+  /**
+   * Cone that seats in the bleed boss. Drawn 0.15 mm open so it is a separate
+   * solid. An M3 nut in the stem is what the screw threads into.
+   */
   bleedPlug: Geom3;
-  /** Bayonet cap the M3 screw bears on. */
+  /**
+   * Bayonet cap on the bleed boss. The M3 screw head bears on its roof;
+   * the cap itself has no thread and does not set the flow.
+   */
   bleedCap: Geom3;
 };
 

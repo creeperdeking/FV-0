@@ -26,6 +26,10 @@ function adaptorSpigotLenMm(socketMm: number): number {
  * `ADAPTOR_MOUTH_STRAIGHT_MM` continues that bore. Both cylinders are tangent
  * to the same bottom plane (−Z), so that side is straight and the piece can
  * lie on it. The flare grows upward, outside the plate.
+ *
+ * After the tube is closed, `attachBleed` adds the vent boss on the crown of
+ * that straight run. The boss, the plug, and the cap are one mechanism;
+ * `bleed.ts` describes the air path and how the screw sets it.
  */
 export function buildAdaptor(setup: Setup, segments: number): Geom3 {
   const socket = inletSocket(setup);
@@ -57,5 +61,7 @@ export function buildAdaptor(setup: Setup, segments: number): Geom3 {
     span(largeBoreR, yEnd - 0.5, yBell + 0.2, zLarge),
   );
   const tube = booleans.subtract(shell, booleans.union(boreSpigot, boreTaper));
+  // Boss is on the finished tube so the main bore already exists and can be
+  // re-opened where the boss root dips into it. Mechanism: bleed.ts.
   return attachBleed(tube, setup, segs);
 }
