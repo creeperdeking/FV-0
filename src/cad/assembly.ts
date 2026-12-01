@@ -33,8 +33,8 @@ import {
   STATOR_ABOVE_TORUS_MM,
   STATOR_OUTER_OVERHANG_MM,
   STATOR_OVERHANG_MM,
+  STATOR_RIB_BITE_MM,
   STATOR_SKIN_MM,
-  STATOR_TORUS_INDENT_MM,
   STATOR_WALL_DEPTH_MM,
   WASHER_FIT_CLEARANCE_MM,
 } from "./dimensions";
@@ -74,8 +74,8 @@ export {
   STATOR_ABOVE_TORUS_MM,
   STATOR_OUTER_OVERHANG_MM,
   STATOR_OVERHANG_MM,
+  STATOR_RIB_BITE_MM,
   STATOR_SKIN_MM,
-  STATOR_TORUS_INDENT_MM,
   STATOR_WALL_DEPTH_MM,
   WASHER_FIT_CLEARANCE_MM,
 };
@@ -93,7 +93,7 @@ export {
 export type { DistributorConeLayout };
 
 /** Bump when solid-building logic changes so the viewer can force a rebuild after HMR. */
-export const CAD_GEOMETRY_REV = 56;
+export const CAD_GEOMETRY_REV = 57;
 
 /** Target polygonal form error for print STL export (mm). */
 export const STL_FORM_ERROR_MM = 0.01;

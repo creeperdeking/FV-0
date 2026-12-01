@@ -24,13 +24,15 @@ export const STATOR_WALL_DEPTH_MM = 8;
 
 /**
  * Clearance from the stator plate underside down to the torus outer crown (mm).
- * With `STATOR_WALL_DEPTH_MM` walls this leaves a
- * `STATOR_WALL_DEPTH_MM - STATOR_ABOVE_TORUS_MM` (= 3 mm) indent into the tube.
+ * The ribs cross that gap and then stop in the tube wall.
  */
 export const STATOR_ABOVE_TORUS_MM = 5;
 
-/** Indent of the stator walls into the torus crown (mm). */
-export const STATOR_TORUS_INDENT_MM = STATOR_WALL_DEPTH_MM - STATOR_ABOVE_TORUS_MM;
+/**
+ * How far a stator rib enters the torus wall (mm).
+ * Kept under `DISTRIBUTOR_WALL_MM` so the rib fuses to the tube and the bore stays clear.
+ */
+export const STATOR_RIB_BITE_MM = 0.4;
 
 /** Distributor torus: internal bore diameter (mm). */
 export const DISTRIBUTOR_BORE_MM = 15;

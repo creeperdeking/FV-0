@@ -16,6 +16,7 @@ import {
   OUTER_RIM_INSET_MM,
   STATOR_ABOVE_TORUS_MM,
   STATOR_OUTER_OVERHANG_MM,
+  STATOR_RIB_BITE_MM,
   STATOR_OVERHANG_MM,
   STATOR_SKIN_MM,
   STATOR_WALL_DEPTH_MM,
@@ -217,9 +218,11 @@ async function addMirroredStatorWalls(
     wallH: number;
     washerMm: number;
     segments: number;
+    /** Torus volume the ribs must stay out of. They end on its surface, inside the tube wall. */
+    ribClip: Geom3;
   },
 ): Promise<Geom3> {
-  const { setup, face, wallH, washerMm, segments } = args;
+  const { setup, face, wallH, washerMm, segments, ribClip } = args;
   const skin = DISK_SKIN_MM;
   const statorMm = STATOR_SKIN_MM;
   const rInner = setup.innerMm / 2;
@@ -242,26 +245,30 @@ async function addMirroredStatorWalls(
   await yieldToUi();
 
   // Ribs sit midway between every two orifices (not the disk washer-bay count).
-  const ribs = statorRibCount(setup.nOrifices);
+  // They are cut on the torus wall: the full-depth web would cross the bore.
+  const ribCount = statorRibCount(setup.nOrifices);
   const rRib0 = args.rStatorIn;
   const rRib1 = args.rStatorOut;
-  for (let j = 0; j < ribs; j += 1) {
+  let ribs: Geom3 | null = null;
+  for (let j = 0; j < ribCount; j += 1) {
     const theta = statorRibTheta(j, setup.nOrifices);
     const web = primitives.polygon({ points: bandPoints(sliceProfile(face, rRib0, rRib1), heel, top) });
     const slab = extrusions.extrudeLinear({ height: skin }, web);
     const upright = transforms.rotateX(Math.PI / 2, slab);
     const centered = transforms.translate([0, skin / 2, 0], upright);
-    stator = booleans.union(stator, transforms.rotateZ(theta, centered));
+    const rib = transforms.rotateZ(theta, centered);
+    ribs = ribs ? booleans.union(ribs, rib) : rib;
     if (j % 2 === 1) await yieldToUi();
   }
+  if (ribs) stator = booleans.union(stator, booleans.subtract(ribs, ribClip));
 
   return stator;
 }
 
 /**
  * Fused stator + distributor: plate, underside ribs, hollow torus, and one
- * continuous orifice cone per hole. Ribs union into the torus (no clearance
- * groove); conical contacts are a single wall, not a male/female pair.
+ * continuous orifice cone per hole. Ribs fuse into the tube wall and stop
+ * there; conical contacts are a single wall, not a male/female pair.
  */
 export async function buildStator(args: {
   setup: Setup;
@@ -286,10 +293,24 @@ export async function buildStator(args: {
 
   const rStatorIn = Math.max(0.05, rInner - STATOR_OVERHANG_MM);
   const rStatorOut = rOuter + STATOR_OUTER_OVERHANG_MM;
+  const ringSegs = Math.max(24, bodySegments);
+  const tubeSegs = Math.max(12, Math.min(24, Math.round(bodySegments / 2)));
+  const majorR = stubR;
+  // Same tube tessellation as the plenum, shrunk by the bite, so a rib ends in the
+  // wall and the bore torus sits entirely inside this cutter.
+  const ribClip = transforms.translate(
+    [0, 0, zTubeCenter],
+    primitives.torus({
+      innerRadius: Math.max(boreR + 0.2, tubeOuterR - STATOR_RIB_BITE_MM),
+      outerRadius: majorR,
+      innerSegments: tubeSegs,
+      outerSegments: ringSegs,
+    }),
+  );
   // Contact face at `faceSegments`; everything else stays at preview `bodySegments`.
   const plate = assembleShell(face, statorMm, "below", faceSegments);
 
-  // Plate + ribs/rim/retainer — no torus clearance cut; union will merge into the tube.
+  // Plate + ribs/rim/retainer. Ribs fuse into the tube wall and stop there.
   let body = await addMirroredStatorWalls(plate, {
     setup,
     rStatorIn,
@@ -298,11 +319,8 @@ export async function buildStator(args: {
     wallH,
     washerMm,
     segments: bodySegments,
+    ribClip,
   });
-
-  const ringSegs = Math.max(24, bodySegments);
-  const tubeSegs = Math.max(12, Math.min(24, Math.round(bodySegments / 2)));
-  const majorR = stubR;
   const outer = primitives.torus({
     innerRadius: tubeOuterR,
     outerRadius: majorR,
@@ -317,7 +335,7 @@ export async function buildStator(args: {
   });
   const boreCut = transforms.translate([0, 0, zTubeCenter], bore);
   const plenum = transforms.translate([0, 0, zTubeCenter], booleans.subtract(outer, bore));
-  // Ribs indent into the torus and become one solid with it.
+  // Ribs already stop inside the wall, so this union fuses them without filling the bore.
   body = booleans.union(body, plenum);
   await yieldToUi();
 
