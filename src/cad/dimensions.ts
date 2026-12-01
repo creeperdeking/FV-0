@@ -67,8 +67,9 @@ export const DISTRIBUTOR_WALL_MM = 1;
 export const DISTRIBUTOR_INLET_BORE_MM = DISTRIBUTOR_BORE_MM + 2;
 
 /**
- * Straight run of the inlet at the torus diameter (mm),
- * after the enlarged socket and before the flare into the ring.
+ * Length of the blend from the enlarged socket down to the torus diameter (mm).
+ * Both the bore and the outer wall ease across this length, tangent at each end,
+ * instead of meeting in a square step.
  */
 export const INLET_NECK_MM = 5;
 

@@ -143,8 +143,9 @@ export function distributorGroundZMm(setup: Setup): number {
 
 /**
  * Inlet length outside the torus wall (mm), from the crest to the mouth.
- * `INLET_NECK_MM` of that is the torus-diameter straight run, then `INLET_FLARE_MM`
- * widens to the ring. The mouth ends `INLET_NECK_MM + INLET_FLARE_MM + INLET_EXTENSION_MM` past the stator rim.
+ * `INLET_NECK_MM` of that eases from the enlarged socket down to the torus
+ * diameter, then `INLET_FLARE_MM` widens to the ring. The mouth ends
+ * `INLET_NECK_MM + INLET_FLARE_MM + INLET_EXTENSION_MM` past the stator rim.
  */
 export function distributorInletLenMm(setup: Setup): number {
   const rInner = setup.innerMm / 2;
@@ -222,7 +223,7 @@ export function inletSocket(setup: Setup): InletSocket {
   return {
     z: zOnProfile(statorFaceProfile(setup), feed) - distributorTipHeightMm(),
     yMouth,
-    // Straight run, then the flare, between this step and the crest.
+    // Blend down to the torus diameter, then the flare, between this step and the crest.
     yStep: yCrest - INLET_NECK_MM - INLET_FLARE_MM,
     inletBoreR: DISTRIBUTOR_INLET_BORE_MM / 2,
   };
@@ -343,6 +344,41 @@ function inletFlare(args: {
     inletDisk(Math.max(boreR, halfWide - wall) + clear, boreR + clear, yCenter, z, segments),
   );
   return { shell, bore, boreClear };
+}
+
+/** Smoothstep, flat at both ends so a blend meets the neighbouring cylinders without a kink. */
+function smoothstep(t: number): number {
+  const x = Math.min(1, Math.max(0, t));
+  return x * x * (3 - 2 * x);
+}
+
+/**
+ * Solid of revolution along the inlet (−Y) whose radius eases from `rAtMouth`
+ * to `rAtTorus`. `yMouthSide` is the enlarged end, `yTorusSide` the smaller end.
+ */
+function inletBlend(
+  rAtMouth: number,
+  rAtTorus: number,
+  yMouthSide: number,
+  yTorusSide: number,
+  z: number,
+  segments: number,
+): Geom3 {
+  const steps = 8;
+  const span = yTorusSide - yMouthSide;
+  const dir: [number, number, number] = [0, -1, 0];
+  const pieces: Geom3[] = [];
+  for (let i = 0; i < steps; i += 1) {
+    const t0 = i / steps;
+    const t1 = (i + 1) / steps;
+    const y0 = yMouthSide + span * t0;
+    const y1 = yMouthSide + span * t1;
+    const r0 = rAtMouth + (rAtTorus - rAtMouth) * smoothstep(t0);
+    const r1 = rAtMouth + (rAtTorus - rAtMouth) * smoothstep(t1);
+    // +normal is −Y, so the mouth-side radius is the +normal end.
+    pieces.push(aimedFrustum(r1, r0, y1 - y0, [0, (y0 + y1) / 2, z], dir, segments));
+  }
+  return pieces.length === 1 ? pieces[0]! : booleans.union(...pieces);
 }
 
 const SUPPORT_ARC_STEPS = 16;
@@ -510,13 +546,13 @@ export async function buildStator(args: {
   const ySolidStop = yCenter + 0.2;
   const inletBoreR = Math.max(DISTRIBUTOR_INLET_BORE_MM / 2, boreR);
   const inletOuterR = inletBoreR + DISTRIBUTOR_WALL_MM;
-  // The enlarged socket steps down to a straight torus-diameter neck, then the
-  // flare widens across the ring. The neck shell still runs into the torus; the
-  // flare is the surface you see at the joint.
+  // The enlarged socket eases down to the torus diameter across the neck, then the
+  // flare widens across the ring. The blend is tangent at both ends, so the wall
+  // has no square corner there. The torus-sized shell still runs into the torus.
   const { yMouth, yStep } = inletSocket(setup);
   const yFlare = yStep + INLET_NECK_MM;
-  const yLargeIntoNeck = yStep + 0.4;
-  const yNeckIntoLarge = yStep - 0.2;
+  const yLargeIntoNeck = yStep + 0.15;
+  const yNeckIntoLarge = yFlare - 0.15;
   const atInlet = (y: number): [number, number, number] => [0, y, zTubeCenter];
   // The socket fits the adaptor until `INLET_RELEASE_MM` short of the mouth, then both
   // the bore and the outer wall open at `INLET_RELEASE_DEG` so the wall stays the same thickness.
@@ -536,6 +572,8 @@ export async function buildStator(args: {
     ),
   );
   const neckShell = aimedCylinder(tubeOuterR, ySolidStop - yNeckIntoLarge, atInlet((yNeckIntoLarge + ySolidStop) / 2), inletDir, tubeSegs);
+  const blendShell = inletBlend(inletOuterR, tubeOuterR, yStep, yFlare, zTubeCenter, tubeSegs);
+  const blendBore = inletBlend(inletBoreR, boreR, yStep, yFlare, zTubeCenter, tubeSegs);
   const flare = inletFlare({
     yFlare,
     yCenter,
@@ -545,16 +583,17 @@ export async function buildStator(args: {
     z: zTubeCenter,
     segments: Math.max(tubeSegs, 24),
   });
-  // Enlarged bore stops at the step. The torus-sized bore runs the neck, and the flare bore opens across the ring.
-  const yLargeBoreStop = yStep;
+  // Enlarged bore stops where the blend starts. The torus-sized bore runs on from the flare.
+  const yLargeBoreStop = yStep + 0.12;
   const yLargeBoreFree = yMouth - 0.5;
   const yBoreStop = yCenter + Math.min(0.8, boreR * 0.3);
   const yBoreFree = yLargeBoreStop - 0.35;
   const mouthBoreR = inletBoreR + release * releaseTan;
   let inletSolid = booleans.subtract(
-    booleans.union(inletShell, neckShell, flare.shell),
+    booleans.union(inletShell, blendShell, neckShell, flare.shell),
     booleans.union(
       boreCut,
+      blendBore,
       aimedCylinder(inletBoreR, yLargeBoreStop - yLargeBoreFree, atInlet((yLargeBoreFree + yLargeBoreStop) / 2), inletDir, tubeSegs),
       aimedFrustum(inletBoreR, mouthBoreR, release, atInlet((yMouth + yRelease) / 2), inletDir, tubeSegs),
       aimedCylinder(mouthBoreR, 0.7, atInlet(yMouth - 0.15), inletDir, tubeSegs),
