@@ -1,0 +1,21 @@
+---
+description: Bump PART_REV for each CAD piece whose solid changed
+alwaysApply: true
+---
+
+# Bump the piece version
+
+`PART_REV` in `src/cad/assembly.ts` is the cache identity of each solid. The viewer and the browser store reuse a piece until its number changes, so a geometry edit that leaves the number alone keeps showing the old solid.
+
+When an edit changes a piece's solid — its builder, a boolean, or a constant that piece reads — increment that piece's entry in `PART_REV` in the same change. Leave every other entry as it is. `CAD_GEOMETRY_REV` is derived from `PART_REV`; do not edit it on its own.
+
+| Piece | Where a solid change usually lives |
+| --- | --- |
+| `disk` | `src/cad/disk.ts` |
+| `stator` | `src/cad/stator.ts` |
+| `adaptor` | `src/cad/adaptor.ts` |
+| `bleedPlug`, `bleedCap` | `src/cad/bleed.ts` — bump each one whose solid changed |
+
+`src/cad/shape.ts` and `src/cad/dimensions.ts` are shared. Bump every piece whose resulting solid is different.
+
+Do not bump a version for a comment, a viewer or caption change, an export-only change, or a parameter edit. Parameters already have their own cache key.
