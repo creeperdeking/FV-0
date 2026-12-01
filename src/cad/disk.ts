@@ -66,7 +66,7 @@ export function washerBayCount(setup: Setup, washerMm: number): number {
 /**
  * Lean hovering disk: lipped floor, outer rim, open inner hole, radial ribs,
  * plus a circumferential washer stop so added washers cannot slide inward down the cone.
- * `gapMm` is the drawn lip clearance. The pocket recess stays the machined depth.
+ * `gapMm` is the lip clearance. The pocket recess stays the machined depth.
  * `setup.thicknessMm` is the overall wall height above the flying face.
  */
 export async function buildDisk(

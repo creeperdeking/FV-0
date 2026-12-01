@@ -214,6 +214,15 @@ const SECTION_XZ_PLANE = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
 
 type SectionClip = { yz: boolean; xz: boolean; yMm: number };
 
+/** Model Z is Three.js Y. The disk rises by the slider; the weight rises twice that, so both gaps open by the same amount. */
+function applyViewSpread(root: THREE.Object3D, spreadCm: number): void {
+  const mm = spreadCm * 10;
+  const disk = root.getObjectByName("disk");
+  const weigh = root.getObjectByName("diskWeigh");
+  if (disk) disk.position.y = mm;
+  if (weigh) weigh.position.y = mm * 2;
+}
+
 function applySectionClipping(root: THREE.Object3D, clip: SectionClip): void {
   const planes: THREE.Plane[] = [];
   if (clip.yz) planes.push(SECTION_YZ_PLANE);
@@ -336,6 +345,9 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
   const bodySegs = useMemo(() => previewSegmentsForSetup(setup), [setup]);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
+  const [spreadCm, setSpreadCm] = useState(0);
+  const spreadCmRef = useRef(0);
+  spreadCmRef.current = spreadCm;
   const meshedSolid = useRef<Partial<Record<PartKey, object>>>({});
   const clipRef = useRef<SectionClip>({ yz: sectionYz, xz: sectionXz, yMm: sectionXzYClamped });
   clipRef.current = { yz: sectionYz, xz: sectionXz, yMm: sectionXzYClamped };
@@ -397,7 +409,9 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
       if (width === 0 || height === 0) return;
       const aspect = width / height;
       // Half-extent so the disk diameter (~2×span) fills most of the view with margin.
-      const half = span * 1.35;
+      // The weight rises twice the slider distance, so the frame grows to keep all three in view.
+      const liftMm = spreadCmRef.current * 10;
+      const half = Math.max(span * 1.35, span * 0.55 + liftMm * 2);
       camera.left = -half * aspect;
       camera.right = half * aspect;
       camera.top = half;
@@ -455,12 +469,12 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
 
       const live = view.current;
       replaceGroundGrid(live.scene, built.setup);
-      const drawnGapMm = Math.max(built.gapUm * 1e-3, 0.04 * built.setup.outerMm);
+      const realGapMm = Math.max(built.gapUm, 0) * 1e-3;
       const { rOuter, faceAtFeed } = assemblyExtents(built.setup);
 
       const solids = await getCachedAssembly({
         setup: built.setup,
-        gapMm: drawnGapMm,
+        gapMm: realGapMm,
         orificeMm: built.orificeMm,
         washerMm: built.washerMm,
         segments: previewSegmentsForSetup(built.setup),
@@ -488,6 +502,7 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
         mesh.visible = shown[part.key];
         live.content.add(mesh);
         meshedSolid.current[part.key] = part.solid;
+        applyViewSpread(live.content, spreadCmRef.current);
         // Yield between meshing parts so the tab stays interactive.
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
         if (cancel) return;
@@ -534,6 +549,13 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
       if (object) object.visible = visible[key];
     }
   }, [visible]);
+
+  useEffect(() => {
+    const live = view.current;
+    if (!live) return;
+    applyViewSpread(live.content, spreadCm);
+    if (live.span > 0) live.fitOrtho(live.span);
+  }, [spreadCm]);
 
   const reload = () => {
     setBuilt(pending);
@@ -678,6 +700,23 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
             className="mb-0"
           />
         ))}
+        <div className="d-flex align-items-center gap-2">
+          <span className="small text-secondary">Separation</span>
+          <Form.Range
+            id="cad-view-spread"
+            style={{ width: 180 }}
+            min={0}
+            max={5}
+            step={0.01}
+            value={spreadCm}
+            aria-label="View separation between stator, disk, and disk weight, in centimetres"
+            title="Lifts the disk off the stator, and the weight off the disk, by this same distance. Zero keeps the true lip gap."
+            onChange={(event) => setSpreadCm(Number(event.target.value))}
+          />
+          <span className="small text-secondary" style={{ minWidth: "4.2rem" }}>
+            {spreadCm.toFixed(2)} cm
+          </span>
+        </div>
         <Form.Check
           type="switch"
           id="cad-section-yz"
