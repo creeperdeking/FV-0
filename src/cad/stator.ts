@@ -297,7 +297,7 @@ function inletFlare(args: {
   majorR: number;
   z: number;
   segments: number;
-}): { shell: Geom3; bore: Geom3 } {
+}): { shell: Geom3; bore: Geom3; boreClear: Geom3 } {
   const { yFlare, yCenter, tubeOuterR, boreR, majorR, z, segments } = args;
   const yCrest = yCenter - tubeOuterR;
   const span = Math.max(yCenter - yFlare, 1);
@@ -307,6 +307,8 @@ function inletFlare(args: {
   const want = tubeOuterR + (INLET_FLARE_WIDTH_MM / 2 - tubeOuterR) / fraction;
   const halfWide = Math.max(tubeOuterR, Math.min(want, Math.max(tubeOuterR, maxHalf)));
   const wall = DISTRIBUTOR_WALL_MM;
+  // Cones are trimmed to this, a little outside the bore, so no coplanar sliver is left in the mouth.
+  const clear = 0.4;
   const shell = hulls.hull(
     inletDisk(tubeOuterR, tubeOuterR, yFlare, z, segments),
     inletDisk(halfWide, tubeOuterR, yCenter, z, segments),
@@ -315,7 +317,11 @@ function inletFlare(args: {
     inletDisk(boreR, boreR, yFlare, z, segments),
     inletDisk(Math.max(boreR, halfWide - wall), boreR, yCenter, z, segments),
   );
-  return { shell, bore };
+  const boreClear = hulls.hull(
+    inletDisk(boreR + clear, boreR + clear, yFlare, z, segments),
+    inletDisk(Math.max(boreR, halfWide - wall) + clear, boreR + clear, yCenter, z, segments),
+  );
+  return { shell, bore, boreClear };
 }
 
 /**
@@ -472,16 +478,19 @@ export async function buildStator(args: {
   }
   body = booleans.union(body, inletSolid);
   // The inlet is hollow, but the torus wall still spans the mouth. Cut the passage through the whole part.
-  body = booleans.subtract(
-    body,
-    booleans.union(
-      aimedCylinder(boreR, yBoreStop - yBoreFree, atInlet((yBoreFree + yBoreStop) / 2), inletDir, tubeSegs),
-      flare.bore,
-    ),
+  const passage = booleans.union(
+    aimedCylinder(boreR, yBoreStop - yBoreFree, atInlet((yBoreFree + yBoreStop) / 2), inletDir, tubeSegs),
+    flare.bore,
   );
-  // That cut nicks the cones beside the mouth. Put their walls back (they stay out of the torus bore), then reopen them.
+  body = booleans.subtract(body, passage);
+  // That cut nicks the cones beside the mouth. Put their walls back, but not the part that hangs into the passage.
   if (coneWalls.length > 0) {
-    body = booleans.union(body, coneWalls.length === 1 ? coneWalls[0]! : booleans.union(...coneWalls));
+    const walls = coneWalls.length === 1 ? coneWalls[0]! : booleans.union(...coneWalls);
+    const clearOfMouth = booleans.union(
+      aimedCylinder(boreR + 0.4, yBoreStop - yBoreFree, atInlet((yBoreFree + yBoreStop) / 2), inletDir, tubeSegs),
+      flare.boreClear,
+    );
+    body = booleans.union(body, booleans.subtract(walls, clearOfMouth));
   }
   if (airways.length > 0) body = booleans.subtract(body, airways.length === 1 ? airways[0]! : booleans.union(...airways));
   await yieldToUi();
