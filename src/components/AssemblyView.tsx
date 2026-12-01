@@ -28,7 +28,7 @@ const DEFAULT_VISIBLE: Record<PartKey, boolean> = {
 };
 
 const PART_VISIBILITY_KEY = "fv0-cad-parts-visible";
-const SECTION_XY_KEY = "fv0-cad-section-xy";
+const SECTION_YZ_KEY = "fv0-cad-section-yz";
 const CAMERA_KEY = "fv0-cad-camera";
 
 type CameraState = {
@@ -52,9 +52,9 @@ function readStoredVisibility(): Record<PartKey, boolean> {
   }
 }
 
-function readStoredSectionXy(): boolean {
+function readStoredSectionYz(): boolean {
   try {
-    return localStorage.getItem(SECTION_XY_KEY) === "1";
+    return localStorage.getItem(SECTION_YZ_KEY) === "1";
   } catch {
     return false;
   }
@@ -145,13 +145,13 @@ function applyCameraState(
 }
 
 /**
- * Model (JSCAD) XY plane is z = 0. After Z-up → Y-up conversion that becomes
- * Three.js y = 0 — a horizontal cut through the assembly. The kept half is z ≥ 0.
+ * Model (JSCAD) YZ plane is x = 0. After Z-up → Y-up conversion that becomes
+ * Three.js x = 0 — a vertical cut through the inlet. The kept half is x ≥ 0.
  */
-const SECTION_XY_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const SECTION_YZ_PLANE = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0);
 
 function applySectionClipping(root: THREE.Object3D, enabled: boolean): void {
-  const planes = enabled ? [SECTION_XY_PLANE] : [];
+  const planes = enabled ? [SECTION_YZ_PLANE] : [];
   root.traverse((child) => {
     const mesh = child as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -230,13 +230,13 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
   const [exporting, setExporting] = useState<StlPart | null>(null);
   const [exportNote, setExportNote] = useState<string | null>(null);
   const [visible, setVisible] = useState<Record<PartKey, boolean>>(readStoredVisibility);
-  const [sectionXy, setSectionXy] = useState(readStoredSectionXy);
+  const [sectionYz, setSectionYz] = useState(readStoredSectionYz);
   const faceSegs = useMemo(() => exportFaceSegmentsForSetup(setup), [setup]);
   const bodySegs = useMemo(() => previewSegmentsForSetup(setup), [setup]);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
-  const sectionRef = useRef(sectionXy);
-  sectionRef.current = sectionXy;
+  const sectionRef = useRef(sectionYz);
+  sectionRef.current = sectionYz;
   const stale = pendingSig !== builtSig || builtRev !== CAD_GEOMETRY_REV;
 
   useEffect(() => {
@@ -249,15 +249,15 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
 
   useEffect(() => {
     try {
-      localStorage.setItem(SECTION_XY_KEY, sectionXy ? "1" : "0");
+      localStorage.setItem(SECTION_YZ_KEY, sectionYz ? "1" : "0");
     } catch {
       /* ignore */
     }
     const live = view.current;
     if (!live) return;
-    live.renderer.localClippingEnabled = sectionXy;
-    applySectionClipping(live.content, sectionXy);
-  }, [sectionXy]);
+    live.renderer.localClippingEnabled = sectionYz;
+    applySectionClipping(live.content, sectionYz);
+  }, [sectionYz]);
 
   useEffect(() => {
     const element = host.current;
@@ -528,12 +528,12 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
         ))}
         <Form.Check
           type="switch"
-          id="cad-section-xy"
-          label="Section XY"
-          checked={sectionXy}
-          onChange={() => setSectionXy((value) => !value)}
+          id="cad-section-yz"
+          label="Section YZ"
+          checked={sectionYz}
+          onChange={() => setSectionYz((value) => !value)}
           className="mb-0"
-          title="Clip on the model XY plane to look inside"
+          title="Clip on the model YZ plane to look inside"
         />
       </div>
       <div ref={host} style={{ height: 680, borderRadius: 8, overflow: "hidden" }} />
