@@ -55,8 +55,17 @@ export const DISTRIBUTOR_BORE_MM = 10;
 /** Distributor torus: wall thickness around the bore (mm). */
 export const DISTRIBUTOR_WALL_MM = 1;
 
+/**
+ * Inlet flare beyond the stator rim (mm along the tube axis).
+ * The small end is the distributor bore; the open end is `DISTRIBUTOR_INLET_MOUTH_ID_MM`.
+ */
+export const DISTRIBUTOR_INLET_TAPER_MM = 10;
+
+/** Inside diameter at the open end of the inlet taper (mm). */
+export const DISTRIBUTOR_INLET_MOUTH_ID_MM = 32.8;
+
 /** Bump when solid-building logic changes so the viewer can force a rebuild after HMR. */
-export const CAD_GEOMETRY_REV = 44;
+export const CAD_GEOMETRY_REV = 45;
 
 /** Target polygonal form error for print STL export (mm). */
 export const STL_FORM_ERROR_MM = 0.01;
@@ -175,8 +184,9 @@ export function distributorTipHeightMm(): number {
 }
 
 /**
- * Inlet length outside the torus wall so the −Y tip is flush with the stator
- * outer rim: stubR + tubeOuterR + inletLen = rStatorOut.
+ * Straight inlet length outside the torus wall so the small end of the mouth
+ * taper sits on the stator outer rim: stubR + tubeOuterR + inletLen = rStatorOut.
+ * The open taper continues past that plane by `DISTRIBUTOR_INLET_TAPER_MM`.
  */
 export function distributorInletLenMm(setup: Setup): number {
   const rInner = setup.innerMm / 2;
@@ -646,6 +656,28 @@ function aimedCylinder(radius: number, length: number, origin: [number, number, 
 }
 
 /**
+ * Frustum centered on `origin`. `rStart` is the radius at the −normal end,
+ * `rEnd` at the +normal end (local start of `cylinderElliptic` is −Z).
+ */
+function aimedFrustum(
+  rStart: number,
+  rEnd: number,
+  length: number,
+  origin: [number, number, number],
+  normal: [number, number, number],
+  segments: number,
+): Geom3 {
+  const blank = primitives.cylinderElliptic({
+    height: Math.max(length, 0.05),
+    startRadius: [Math.max(rStart, 0), Math.max(rStart, 0)],
+    endRadius: [Math.max(rEnd, 0), Math.max(rEnd, 0)],
+    segments,
+    center: [0, 0, 0],
+  });
+  return transforms.transform(matrixAimZ(origin, normal), blank);
+}
+
+/**
  * Lean hovering disk: lipped floor, outer rim, open inner hole, radial ribs,
  * plus a circumferential washer stop so added washers cannot slide inward down the cone.
  * `gapMm` is the drawn lip clearance. The pocket recess stays the machined depth.
@@ -856,7 +888,8 @@ async function buildFusedStator(args: {
   );
   body = booleans.union(body, booleans.subtract(inletShell, boreCut));
   const yBoreStop = yCenter + Math.min(0.8, boreR * 0.3);
-  const yBoreFree = yFree - 0.5;
+  // Stop at the rim. The mouth taper opens the end; this cut must not enter the cone.
+  const yBoreFree = yFree + 0.15;
   body = booleans.subtract(
     body,
     aimedCylinder(boreR, yBoreStop - yBoreFree, [0, (yBoreFree + yBoreStop) / 2, zTubeCenter], inletDir, tubeSegs),
@@ -865,6 +898,22 @@ async function buildFusedStator(args: {
 
   const rCap = rOuter + STATOR_OUTER_OVERHANG_MM + inletLen + tubeOuterR + 10;
   body = booleans.subtract(body, aboveStatorFace(face, rCap, bodySegments));
+  await yieldToUi();
+
+  // Bell after the face trim: the mouth rises above the outer-lip plane, outside the disk.
+  // Cone is exactly Øbore at the rim and Ømouth 10 mm further out. Bridges only overlap the joint.
+  const mouthR = Math.max(DISTRIBUTOR_INLET_MOUTH_ID_MM / 2, boreR);
+  const mouthOuterR = mouthR + DISTRIBUTOR_WALL_MM;
+  const yMouth = yFree - DISTRIBUTOR_INLET_TAPER_MM;
+  const bellSegs = Math.max(tubeSegs, 48);
+  const atInlet = (y: number): [number, number, number] => [0, y, zTubeCenter];
+  const bellShell = aimedFrustum(tubeOuterR, mouthOuterR, DISTRIBUTOR_INLET_TAPER_MM, atInlet((yFree + yMouth) / 2), inletDir, bellSegs);
+  const shellBridge = aimedCylinder(tubeOuterR + 0.02, 0.35, atInlet(yFree + 0.125), inletDir, bellSegs);
+  const bellBore = aimedFrustum(boreR, mouthR, DISTRIBUTOR_INLET_TAPER_MM, atInlet((yFree + yMouth) / 2), inletDir, bellSegs);
+  const boreBridge = aimedCylinder(boreR + 0.02, 0.4, atInlet(yFree + 0.05), inletDir, bellSegs);
+  const mouthClear = aimedCylinder(mouthR, 0.5, atInlet(yMouth - 0.23), inletDir, bellSegs);
+  body = booleans.union(body, booleans.union(bellShell, shellBridge));
+  body = booleans.subtract(body, booleans.union(bellBore, booleans.union(boreBridge, mouthClear)));
   await yieldToUi();
 
   return body;
