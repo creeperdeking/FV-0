@@ -1,0 +1,91 @@
+/**
+ * Hovering disk: lipped floor, outer rim, open inner hole, radial ribs,
+ * and a circumferential washer stop.
+ */
+import { booleans, extrusions, primitives, transforms } from "@jscad/modeling";
+import type { Geom3 } from "@jscad/modeling/src/geometries/types";
+import type { Setup } from "../physics";
+import { DISK_SKIN_MM, FACE_SKIN_MM, OUTER_RIM_INSET_MM, WASHER_FIT_CLEARANCE_MM } from "./dimensions";
+import { assembleShell, bandPoints, revolveWall, rotorFaceProfile, sliceProfile, yieldToUi } from "./shape";
+
+/**
+ * How many radial walls fit so a washer of diameter `washerMm` sits between two ribs
+ * and against the mid-land circumferential retainer (inner stop — cone slopes down inward).
+ *
+ * Geometry: washer ID against the retainer outer face → centre at r_c = r_in + D/2.
+ * At that radius the clear chord between two skin-thick ribs must be ≥ D + fit clearance:
+ *   2 r_c sin(π/n) − t ≥ D + δ  →  n ≤ π / asin((D + δ + t) / (2 r_c))
+ */
+export function washerBayCount(setup: Setup, washerMm: number): number {
+  const skin = DISK_SKIN_MM;
+  const fit = WASHER_FIT_CLEARANCE_MM;
+  const rInner = setup.innerMm / 2;
+  const rOuter = setup.outerMm / 2;
+  const washerD = Math.max(washerMm, skin * 2);
+  const rMid = 0.5 * (rInner + rOuter);
+  const rRim = Math.max(rInner + 3 * skin, rOuter - OUTER_RIM_INSET_MM);
+  const rWasherIn = Math.max(rInner + skin, rMid - washerD / 2 - fit);
+  const rCenter = Math.min(rRim - 2 * skin - washerD / 2, rWasherIn + washerD / 2);
+  const need = washerD + fit + skin;
+  if (!(rCenter > 0) || need >= 2 * rCenter) return 3;
+  const nMax = Math.floor(Math.PI / Math.asin(need / (2 * rCenter)));
+  return Math.max(3, nMax);
+}
+
+/**
+ * Lean hovering disk: lipped floor, outer rim, open inner hole, radial ribs,
+ * plus a circumferential washer stop so added washers cannot slide inward down the cone.
+ * `gapMm` is the drawn lip clearance. The pocket recess stays the machined depth.
+ * `setup.thicknessMm` is the overall wall height above the flying face.
+ */
+export async function buildDisk(
+  setup: Setup,
+  gapMm: number,
+  washerMm: number,
+  bodySegments: number,
+  faceSegments = bodySegments,
+): Promise<Geom3> {
+  const skin = DISK_SKIN_MM;
+  const rInner = setup.innerMm / 2;
+  const rOuter = setup.outerMm / 2;
+  const wallH = Math.max(setup.thicknessMm, skin * 2);
+  const face = rotorFaceProfile(setup, gapMm);
+
+  // Flying-face floor at `faceSegments`; ribs/rim stay at preview `bodySegments`.
+  const floor = assembleShell(face, FACE_SKIN_MM, "above", faceSegments);
+
+  // Outer rim wall, inset from the floor OD. Height follows the local face.
+  const rRim = Math.max(rInner + 3 * skin, rOuter - OUTER_RIM_INSET_MM);
+  const outerRim = revolveWall(sliceProfile(face, rRim - skin, rRim), (z) => z, (z) => z + wallH, bodySegments);
+
+  // Washer pocket: centered on the mid-land. Circumferential wall at the washer ID
+  // keeps the stack from sliding inward down the cone; the inner hole edge stays open.
+  const fit = WASHER_FIT_CLEARANCE_MM;
+  const washerD = Math.max(washerMm, skin * 2);
+  const rMid = 0.5 * (rInner + rOuter);
+  const rWasherIn = Math.max(rInner + skin, rMid - washerD / 2 - fit);
+  const retainer = revolveWall(
+    sliceProfile(face, rWasherIn - skin, rWasherIn),
+    (z) => z,
+    (z) => z + wallH,
+    bodySegments,
+  );
+
+  let disk = booleans.union(floor, outerRim, retainer);
+  await yieldToUi();
+
+  const ribCount = washerBayCount(setup, washerD);
+  for (let i = 0; i < ribCount; i += 1) {
+    const theta = (i / ribCount) * Math.PI * 2;
+    // Sketch in XY with Y = height, extrude thickness in Z, then tip up so height becomes Z
+    // and thickness becomes Y — a true radial vertical wall before rotateZ.
+    const web = primitives.polygon({ points: bandPoints(face, (z) => z, (z) => z + wallH) });
+    const slab = extrusions.extrudeLinear({ height: skin }, web);
+    const upright = transforms.rotateX(Math.PI / 2, slab);
+    const centered = transforms.translate([0, skin / 2, 0], upright);
+    disk = booleans.union(disk, transforms.rotateZ(theta, centered));
+    if (i % 2 === 1) await yieldToUi();
+  }
+
+  return disk;
+}

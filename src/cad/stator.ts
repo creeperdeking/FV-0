@@ -1,0 +1,379 @@
+/**
+ * Fused stator plate, underside ribs, and distributor plenum (torus, orifice cones, inlet).
+ * The inlet socket is the surface the adaptor spigot fits, so both pieces read it from here.
+ */
+import { booleans, extrusions, primitives, transforms } from "@jscad/modeling";
+import type { Geom3 } from "@jscad/modeling/src/geometries/types";
+import type { Setup } from "../physics";
+import {
+  DISK_SKIN_MM,
+  DISTRIBUTOR_BORE_MM,
+  DISTRIBUTOR_INLET_BORE_MM,
+  DISTRIBUTOR_WALL_MM,
+  INLET_STEP_OUTSIDE_CREST_MM,
+  OUTER_RIM_INSET_MM,
+  STATOR_ABOVE_TORUS_MM,
+  STATOR_OUTER_OVERHANG_MM,
+  STATOR_OVERHANG_MM,
+  STATOR_SKIN_MM,
+  STATOR_WALL_DEPTH_MM,
+  WASHER_FIT_CLEARANCE_MM,
+} from "./dimensions";
+import {
+  aboveStatorFace,
+  aimedCylinder,
+  assembleShell,
+  bandPoints,
+  revolveWall,
+  sliceProfile,
+  statorFaceProfile,
+  verticalFrustum,
+  yieldToUi,
+  zOnProfile,
+  type Pt2,
+} from "./shape";
+
+/**
+ * Plan angle of orifice `i` of `n` (radians, CCW from +X).
+ * Rotated so model −Y always falls exactly halfway between two holes
+ * (clean XZ section through the gap).
+ */
+export function orificeTheta(i: number, n: number): number {
+  const count = Math.max(n, 1);
+  return ((i + 0.5) / count) * Math.PI * 2 - Math.PI / 2;
+}
+
+/** One stator rib per two orifices (minimum 2). */
+export function statorRibCount(nOrifices: number): number {
+  return Math.max(2, Math.floor(Math.max(nOrifices, 1) / 2));
+}
+
+/**
+ * Plan angle of stator rib `j`: midway between orifice `2j` and `2j+1`
+ * (centred in every other inter-orifice gap).
+ */
+export function statorRibTheta(j: number, nOrifices: number): number {
+  const n = Math.max(nOrifices, 1);
+  const a = orificeTheta((2 * j) % n, n);
+  const b = orificeTheta((2 * j + 1) % n, n);
+  // Average on the circle (handles wrap when n is odd).
+  let mid = (a + b) / 2;
+  if (Math.abs(b - a) > Math.PI) mid += Math.PI;
+  return mid;
+}
+
+export type DistributorConeLayout = {
+  halfAngle: number;
+  tipHeightAboveCenter: number;
+  coneHeight: number;
+  touchRadius: number;
+};
+
+/**
+ * Cone half-angle so a vertical stub of tip radius `outerTipR` ends `tipHeight`
+ * above the tube centre and is tangent to the tube circle (no skirt).
+ * Larger tip height → steeper (more vertical) walls.
+ */
+export function distributorConeLayoutAtHeight(
+  tubeOuterR: number,
+  outerTipR: number,
+  tipHeight: number,
+): DistributorConeLayout {
+  const R = Math.max(tubeOuterR, 0.5);
+  const rTip = Math.min(Math.max(outerTipR, 0.05), R * 0.9);
+  const H = Math.max(tipHeight, R + 0.5);
+  // H cos θ + rTip sin θ = R  →  cos(θ − α) = R / hypot(H, rTip), α = atan2(rTip, H)
+  const hypot = Math.hypot(H, rTip);
+  const cosArg = Math.min(1, Math.max(-1, R / hypot));
+  const alpha = Math.atan2(rTip, H);
+  // Prefer the upper-side touch (θ from crown, in (0, π/2)).
+  const delta = Math.acos(cosArg);
+  let touchFromTop = alpha + delta;
+  if (touchFromTop <= 0.05 || touchFromTop >= Math.PI / 2 - 0.05) {
+    touchFromTop = alpha - delta;
+  }
+  touchFromTop = Math.min(Math.PI / 2 - 0.08, Math.max(0.08, touchFromTop));
+  const tipHeightAboveCenter = H;
+  const touchZ = R * Math.cos(touchFromTop);
+  const touchRadius = R * Math.sin(touchFromTop);
+  const coneHeight = Math.max(0.5, tipHeightAboveCenter - touchZ);
+  const halfAngle = Math.atan2(Math.max(0, touchRadius - rTip), coneHeight);
+  return { halfAngle, tipHeightAboveCenter, coneHeight, touchRadius };
+}
+
+/**
+ * Default layout when tip height is free: meet on the upper tube wall.
+ * Prefer `distributorConeLayoutAtHeight` once the stator/torus stack is fixed.
+ */
+export function distributorConeLayout(tubeOuterR: number, outerTipR: number): DistributorConeLayout {
+  const R = Math.max(tubeOuterR, 0.5);
+  const rTip = Math.min(Math.max(outerTipR, 0.05), R * 0.9);
+  const thetaMin = 2 * Math.atan(rTip / R);
+  const touchFromTop = Math.min(Math.PI / 2 - 0.1, Math.max(thetaMin + 0.25, Math.PI / 3));
+  const tipHeightAboveCenter = (R - rTip * Math.sin(touchFromTop)) / Math.cos(touchFromTop);
+  return distributorConeLayoutAtHeight(tubeOuterR, outerTipR, tipHeightAboveCenter);
+}
+
+/** Tip height from tube centre to the orifice face for the stator/torus stack. */
+export function distributorTipHeightMm(): number {
+  return STATOR_SKIN_MM + STATOR_ABOVE_TORUS_MM + DISTRIBUTOR_BORE_MM / 2 + DISTRIBUTOR_WALL_MM;
+}
+
+/**
+ * Inlet length outside the torus wall so the −Y tip is flush with the stator
+ * outer rim: stubR + tubeOuterR + inletLen = rStatorOut.
+ */
+export function distributorInletLenMm(setup: Setup): number {
+  const rInner = setup.innerMm / 2;
+  const rOuter = setup.outerMm / 2;
+  const feed = rInner + setup.feedFrac * (rOuter - rInner);
+  const tubeOuterR = DISTRIBUTOR_BORE_MM / 2 + DISTRIBUTOR_WALL_MM;
+  const stubR = Math.max(tubeOuterR + 0.5, feed);
+  const rStatorOut = rOuter + STATOR_OUTER_OVERHANG_MM;
+  // yCrest = -(stubR + tubeOuterR); tip at yCrest - inletLen = -rStatorOut
+  return Math.max(0.5, rStatorOut - stubR - tubeOuterR);
+}
+
+type DistributorConeFit = {
+  holeR: number;
+  outerTipR: number;
+  tanHalf: number;
+  boreR: number;
+  tubeOuterR: number;
+  layout: DistributorConeLayout;
+  zTubeCenterFromFace: number;
+};
+
+/** Shared taper so the stator seat and the distributor stub are the same cone. */
+function distributorConeFit(orificeMm: number): DistributorConeFit {
+  const boreR = DISTRIBUTOR_BORE_MM / 2;
+  const tubeOuterR = boreR + DISTRIBUTOR_WALL_MM;
+  const holeR = Math.max(orificeMm / 2, 0.05);
+  const wall = Math.max(DISK_SKIN_MM, DISTRIBUTOR_WALL_MM);
+  const outerTipR = holeR + wall;
+  const tipHeight = distributorTipHeightMm();
+  const layout = distributorConeLayoutAtHeight(tubeOuterR, outerTipR, tipHeight);
+  // Face at tip → tube centre this far below the orifice face.
+  const zTubeCenterFromFace = tipHeight;
+  return { holeR, outerTipR, tanHalf: Math.tan(layout.halfAngle), boreR, tubeOuterR, layout, zTubeCenterFromFace };
+}
+
+/**
+ * Extra height above the feed-circle face so a vertical cone still crosses the
+ * sloped stator surface on the uphill side, without pinching to a point.
+ */
+function coneTrimMargin(radius: number, alpha: number, tanHalf: number): number {
+  const pinch = radius / Math.max(tanHalf, 1e-4);
+  return Math.min(radius * Math.tan(Math.abs(alpha)) + 0.5, pinch * 0.75);
+}
+
+function coneRadiusAt(rAtRef: number, zRef: number, z: number, tanHalf: number): number {
+  return rAtRef + (zRef - z) * tanHalf;
+}
+
+/** Half-angle in degrees for UI copy (depends on orifice size via tip OD). */
+export function distributorConeAngleDeg(orificeMm: number): number {
+  return (distributorConeFit(orificeMm).layout.halfAngle * 180) / Math.PI;
+}
+
+export type InletSocket = {
+  /** Tube axis height (mm). */
+  z: number;
+  /** Inlet mouth plane, at the stator rim (mm, −Y). */
+  yMouth: number;
+  /** Where the Ø12 mm bore steps down to the torus bore (mm, −Y). */
+  yStep: number;
+  inletBoreR: number;
+};
+
+/** Mouth and step of the enlarged inlet bore. The stator inlet cut uses the same step. */
+export function inletSocket(setup: Setup): InletSocket {
+  const rInner = setup.innerMm / 2;
+  const rOuter = setup.outerMm / 2;
+  const feed = rInner + setup.feedFrac * (rOuter - rInner);
+  const tubeOuterR = DISTRIBUTOR_BORE_MM / 2 + DISTRIBUTOR_WALL_MM;
+  const stubR = Math.max(tubeOuterR + 0.5, feed);
+  const yCrest = -(stubR + tubeOuterR);
+  const yMouth = yCrest - distributorInletLenMm(setup);
+  return {
+    z: zOnProfile(statorFaceProfile(setup), feed) - distributorTipHeightMm(),
+    yMouth,
+    yStep: yCrest - INLET_STEP_OUTSIDE_CREST_MM,
+    inletBoreR: DISTRIBUTOR_INLET_BORE_MM / 2,
+  };
+}
+
+/** Same rib / rim / retainer pattern as the disk, hanging below the lipped plate. */
+async function addMirroredStatorWalls(
+  plate: Geom3,
+  args: {
+    setup: Setup;
+    rStatorIn: number;
+    rStatorOut: number;
+    face: Pt2[];
+    wallH: number;
+    washerMm: number;
+    segments: number;
+  },
+): Promise<Geom3> {
+  const { setup, face, wallH, washerMm, segments } = args;
+  const skin = DISK_SKIN_MM;
+  const statorMm = STATOR_SKIN_MM;
+  const rInner = setup.innerMm / 2;
+  const rOuter = setup.outerMm / 2;
+  // Wall tops use the flying face (not the underside) so they bury into the plate
+  // skin and CSG-union cleanly — coplanar under-only contact left a visible gap.
+  const heel = (z: number) => z - statorMm - wallH;
+  const top = (z: number) => z;
+
+  const rRim = Math.max(rInner + 3 * skin, rOuter - OUTER_RIM_INSET_MM);
+  const outerRim = revolveWall(sliceProfile(face, rRim - skin, rRim), heel, top, segments);
+
+  const fit = WASHER_FIT_CLEARANCE_MM;
+  const washerD = Math.max(washerMm, skin * 2);
+  const rMid = 0.5 * (rInner + rOuter);
+  const rWasherIn = Math.max(rInner + skin, rMid - washerD / 2 - fit);
+  const retainer = revolveWall(sliceProfile(face, rWasherIn - skin, rWasherIn), heel, top, segments);
+
+  let stator = booleans.union(plate, outerRim, retainer);
+  await yieldToUi();
+
+  // Ribs sit midway between every two orifices (not the disk washer-bay count).
+  const ribs = statorRibCount(setup.nOrifices);
+  const rRib0 = args.rStatorIn;
+  const rRib1 = args.rStatorOut;
+  for (let j = 0; j < ribs; j += 1) {
+    const theta = statorRibTheta(j, setup.nOrifices);
+    const web = primitives.polygon({ points: bandPoints(sliceProfile(face, rRib0, rRib1), heel, top) });
+    const slab = extrusions.extrudeLinear({ height: skin }, web);
+    const upright = transforms.rotateX(Math.PI / 2, slab);
+    const centered = transforms.translate([0, skin / 2, 0], upright);
+    stator = booleans.union(stator, transforms.rotateZ(theta, centered));
+    if (j % 2 === 1) await yieldToUi();
+  }
+
+  return stator;
+}
+
+/**
+ * Fused stator + distributor: plate, underside ribs, hollow torus, and one
+ * continuous orifice cone per hole. Ribs union into the torus (no clearance
+ * groove); conical contacts are a single wall, not a male/female pair.
+ */
+export async function buildStator(args: {
+  setup: Setup;
+  orificeMm: number;
+  washerMm: number;
+  bodySegments: number;
+  faceSegments?: number;
+}): Promise<Geom3> {
+  const { setup, orificeMm, washerMm, bodySegments } = args;
+  const faceSegments = args.faceSegments ?? bodySegments;
+  const rInner = setup.innerMm / 2;
+  const rOuter = setup.outerMm / 2;
+  const alpha = (setup.angleDeg * Math.PI) / 180;
+  const statorMm = STATOR_SKIN_MM;
+  const feed = rInner + setup.feedFrac * (rOuter - rInner);
+  const face = statorFaceProfile(setup);
+  const { boreR, tubeOuterR, holeR, outerTipR, tanHalf, layout, zTubeCenterFromFace } = distributorConeFit(orificeMm);
+  const stubR = Math.max(tubeOuterR + 0.5, feed);
+  const zRef = zOnProfile(face, feed);
+  const zTubeCenter = zRef - zTubeCenterFromFace;
+  const wallH = STATOR_WALL_DEPTH_MM;
+
+  const rStatorIn = Math.max(0.05, rInner - STATOR_OVERHANG_MM);
+  const rStatorOut = rOuter + STATOR_OUTER_OVERHANG_MM;
+  // Contact face at `faceSegments`; everything else stays at preview `bodySegments`.
+  const plate = assembleShell(face, statorMm, "below", faceSegments);
+
+  // Plate + ribs/rim/retainer — no torus clearance cut; union will merge into the tube.
+  let body = await addMirroredStatorWalls(plate, {
+    setup,
+    rStatorIn,
+    rStatorOut,
+    face,
+    wallH,
+    washerMm,
+    segments: bodySegments,
+  });
+
+  const ringSegs = Math.max(24, bodySegments);
+  const tubeSegs = Math.max(12, Math.min(24, Math.round(bodySegments / 2)));
+  const majorR = stubR;
+  const outer = primitives.torus({
+    innerRadius: tubeOuterR,
+    outerRadius: majorR,
+    innerSegments: tubeSegs,
+    outerSegments: ringSegs,
+  });
+  const bore = primitives.torus({
+    innerRadius: boreR,
+    outerRadius: majorR,
+    innerSegments: tubeSegs,
+    outerSegments: ringSegs,
+  });
+  const boreCut = transforms.translate([0, 0, zTubeCenter], bore);
+  const plenum = transforms.translate([0, 0, zTubeCenter], booleans.subtract(outer, bore));
+  // Ribs indent into the torus and become one solid with it.
+  body = booleans.union(body, plenum);
+  await yieldToUi();
+
+  const coneLen = layout.coneHeight + Math.min(0.25, DISTRIBUTOR_WALL_MM * 0.2);
+  const marginOuter = coneTrimMargin(outerTipR, alpha, tanHalf);
+  const marginInner = coneTrimMargin(holeR, alpha, tanHalf);
+  const zConeTop = zRef + marginOuter;
+  const zConeBot = zRef - coneLen;
+  const rConeBot = coneRadiusAt(outerTipR, zRef, zConeBot, tanHalf);
+  const rConeTop = coneRadiusAt(outerTipR, zRef, zConeTop, tanHalf);
+  const coneSegs = Math.max(8, Math.min(16, Math.round(bodySegments / 3)));
+  const rAirBot = Math.min(coneRadiusAt(holeR, zRef, zTubeCenter, tanHalf), boreR * 0.85);
+  const rAirTop = coneRadiusAt(holeR, zRef, zRef + marginInner, tanHalf);
+
+  for (let i = 0; i < Math.max(setup.nOrifices, 0); i += 1) {
+    const theta = orificeTheta(i, setup.nOrifices);
+    const x = stubR * Math.cos(theta);
+    const y = stubR * Math.sin(theta);
+    // One common cone wall from the tube through the plate (no separate seat sleeve).
+    const frustum = verticalFrustum(x, y, zConeBot, zConeTop, rConeBot, rConeTop, coneSegs);
+    body = booleans.union(body, booleans.subtract(frustum, boreCut));
+    const airway = verticalFrustum(x, y, zTubeCenter, zRef + marginInner, rAirBot, Math.max(rAirTop, holeR), coneSegs);
+    body = booleans.subtract(body, airway);
+    await yieldToUi();
+  }
+
+  const inletLen = distributorInletLenMm(setup);
+  const inletDir: [number, number, number] = [0, -1, 0];
+  const yCenter = -majorR;
+  const yCrest = -(majorR + tubeOuterR);
+  const yFree = yCrest - inletLen;
+  const ySolidStop = yCenter + 0.2;
+  const inletBoreR = Math.max(DISTRIBUTOR_INLET_BORE_MM / 2, boreR);
+  const inletOuterR = inletBoreR + DISTRIBUTOR_WALL_MM;
+  // Large pipe overlaps the torus cap (a real volume, not a tangent). A neck at the
+  // torus OD continues through the ring the way the original stub did.
+  const yOverlap = yCrest + 0.4;
+  const yNeckFrom = yCrest - 0.2;
+  const atInlet = (y: number): [number, number, number] => [0, y, zTubeCenter];
+  const inletShell = aimedCylinder(inletOuterR, yOverlap - yFree, atInlet((yFree + yOverlap) / 2), inletDir, tubeSegs);
+  const neckShell = aimedCylinder(tubeOuterR, ySolidStop - yNeckFrom, atInlet((yNeckFrom + ySolidStop) / 2), inletDir, tubeSegs);
+  body = booleans.union(body, booleans.subtract(booleans.union(inletShell, neckShell), boreCut));
+  // Enlarged bore stays outside the torus. The torus-sized bore overlaps it and runs into the ring.
+  const yLargeBoreStop = yCrest - INLET_STEP_OUTSIDE_CREST_MM;
+  const yLargeBoreFree = yFree - 0.5;
+  const yBoreStop = yCenter + Math.min(0.8, boreR * 0.3);
+  const yBoreFree = yLargeBoreStop - 0.35;
+  body = booleans.subtract(
+    body,
+    booleans.union(
+      aimedCylinder(inletBoreR, yLargeBoreStop - yLargeBoreFree, atInlet((yLargeBoreFree + yLargeBoreStop) / 2), inletDir, tubeSegs),
+      aimedCylinder(boreR, yBoreStop - yBoreFree, atInlet((yBoreFree + yBoreStop) / 2), inletDir, tubeSegs),
+    ),
+  );
+  await yieldToUi();
+
+  const rCap = rOuter + STATOR_OUTER_OVERHANG_MM + inletLen + tubeOuterR + 10;
+  body = booleans.subtract(body, aboveStatorFace(face, rCap, bodySegments));
+  await yieldToUi();
+
+  return body;
+}

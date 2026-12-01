@@ -1,0 +1,61 @@
+/**
+ * Eccentric adaptor that slips into the distributor inlet.
+ * Both ends are tangent to the same top plane, so that side is straight
+ * and the piece can lie on it. The flare grows downward, clear of the plate.
+ */
+import { booleans, hulls } from "@jscad/modeling";
+import type { Geom3 } from "@jscad/modeling/src/geometries/types";
+import type { Setup } from "../physics";
+import { ADAPTOR_FIT_RADIAL_MM, ADAPTOR_MOUTH_ID_MM, ADAPTOR_SPIGOT_MM, ADAPTOR_TAPER_MM, ADAPTOR_WALL_MM } from "./dimensions";
+import { aimedCylinder } from "./shape";
+import { inletSocket } from "./stator";
+
+/**
+ * Spigot length that stays inside the Ø12 mm socket, short of the Ø10 mm step.
+ */
+function adaptorSpigotLenMm(socketMm: number): number {
+  const room = socketMm - 0.4;
+  if (room < 1) return Math.max(0.4, socketMm * 0.6);
+  return Math.min(ADAPTOR_SPIGOT_MM, room);
+}
+
+/**
+ * Separate adaptor. A round spigot slips into the inlet. Beyond the rim an
+ * eccentric taper opens to `ADAPTOR_MOUTH_ID_MM`. Both cylinders are tangent
+ * to the same top plane (+Z, toward the stator), so that side is straight and
+ * the piece can lie on it. The flare grows downward, clear of the plate.
+ */
+export function buildAdaptor(setup: Setup, segments: number): Geom3 {
+  const socket = inletSocket(setup);
+  const wall = ADAPTOR_WALL_MM;
+  const fitR = socket.inletBoreR - ADAPTOR_FIT_RADIAL_MM;
+  const smallBoreR = fitR - wall;
+  const largeBoreR = ADAPTOR_MOUTH_ID_MM / 2;
+  const largeOuterR = largeBoreR + wall;
+  const z = socket.z;
+  const zLarge = z - (largeOuterR - fitR);
+  const segs = Math.max(48, segments);
+  const dir: [number, number, number] = [0, -1, 0];
+  const yMouth = socket.yMouth;
+  const spigotLen = adaptorSpigotLenMm(socket.yStep - yMouth);
+  const yTip = yMouth + spigotLen;
+  const yBell = yMouth - ADAPTOR_TAPER_MM;
+  const span = (r: number, y0: number, y1: number, zc: number) =>
+    aimedCylinder(r, Math.abs(y1 - y0), [0, (y0 + y1) / 2, zc], dir, segs);
+
+  // Spigot stays a true cylinder inside the inlet. The hull starts at the rim, so the
+  // flare cannot swell the inserted length and meet the inlet wall.
+  const spigot = span(fitR, yTip, yMouth - 0.2, z);
+  const taper = hulls.hull(
+    span(fitR, yMouth - 0.35, yMouth - 0.05, z),
+    span(largeOuterR, yBell, yBell + 0.4, zLarge),
+  );
+  const shell = booleans.union(spigot, taper);
+  // Bore is a union, not one hull: hulling the large mouth back to the spigot tip would cone the spigot open.
+  const boreSpigot = span(smallBoreR, yTip + 0.45, yMouth - 0.25, z);
+  const boreTaper = hulls.hull(
+    span(smallBoreR, yMouth - 0.4, yMouth - 0.05, z),
+    span(largeBoreR, yBell - 0.5, yBell + 0.2, zLarge),
+  );
+  return booleans.subtract(shell, booleans.union(boreSpigot, boreTaper));
+}
