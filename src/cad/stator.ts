@@ -12,7 +12,7 @@ import {
   DISTRIBUTOR_SOLE_MM,
   DISTRIBUTOR_WALL_MM,
   INLET_EXTENSION_MM,
-  INLET_STEP_OUTSIDE_CREST_MM,
+  INLET_NECK_MM,
   OUTER_RIM_INSET_MM,
   STATOR_ABOVE_TORUS_MM,
   STATOR_OUTER_OVERHANG_MM,
@@ -123,8 +123,9 @@ export function distributorTipHeightMm(): number {
 }
 
 /**
- * Inlet length outside the torus wall (mm). The tip reaches the stator rim,
- * then continues `INLET_EXTENSION_MM` past it.
+ * Inlet length outside the torus wall (mm), from the crest to the mouth.
+ * `INLET_NECK_MM` of that is the torus-diameter straight run. The rest is the
+ * enlarged socket, and the mouth ends `INLET_NECK_MM + INLET_EXTENSION_MM` past the stator rim.
  */
 export function distributorInletLenMm(setup: Setup): number {
   const rInner = setup.innerMm / 2;
@@ -135,7 +136,7 @@ export function distributorInletLenMm(setup: Setup): number {
   const rStatorOut = rOuter + STATOR_OUTER_OVERHANG_MM;
   // yCrest = -(stubR + tubeOuterR). The flush tip would sit at −rStatorOut.
   const flush = Math.max(0.5, rStatorOut - stubR - tubeOuterR);
-  return flush + INLET_EXTENSION_MM;
+  return flush + INLET_NECK_MM + INLET_EXTENSION_MM;
 }
 
 type DistributorConeFit = {
@@ -202,7 +203,8 @@ export function inletSocket(setup: Setup): InletSocket {
   return {
     z: zOnProfile(statorFaceProfile(setup), feed) - distributorTipHeightMm(),
     yMouth,
-    yStep: yCrest - INLET_STEP_OUTSIDE_CREST_MM,
+    // Torus-diameter straight run from the crest out to this step.
+    yStep: yCrest - INLET_NECK_MM,
     inletBoreR: DISTRIBUTOR_INLET_BORE_MM / 2,
   };
 }
@@ -365,22 +367,22 @@ export async function buildStator(args: {
   const inletLen = distributorInletLenMm(setup);
   const inletDir: [number, number, number] = [0, -1, 0];
   const yCenter = -majorR;
-  const yCrest = -(majorR + tubeOuterR);
-  const yFree = yCrest - inletLen;
   const ySolidStop = yCenter + 0.2;
   const inletBoreR = Math.max(DISTRIBUTOR_INLET_BORE_MM / 2, boreR);
   const inletOuterR = inletBoreR + DISTRIBUTOR_WALL_MM;
-  // Large pipe overlaps the torus cap (a real volume, not a tangent). A neck at the
-  // torus OD continues through the ring the way the original stub did.
-  const yOverlap = yCrest + 0.4;
-  const yNeckFrom = yCrest - 0.2;
+  // `yMouth` is the enlarged socket. `yStep` is where it steps down, leaving
+  // `INLET_NECK_MM` of torus-diameter tube before the ring. The two shells overlap
+  // at the step; the neck continues through the ring the way the original stub did.
+  const { yMouth, yStep } = inletSocket(setup);
+  const yLargeIntoNeck = yStep + 0.4;
+  const yNeckIntoLarge = yStep - 0.2;
   const atInlet = (y: number): [number, number, number] => [0, y, zTubeCenter];
-  const inletShell = aimedCylinder(inletOuterR, yOverlap - yFree, atInlet((yFree + yOverlap) / 2), inletDir, tubeSegs);
-  const neckShell = aimedCylinder(tubeOuterR, ySolidStop - yNeckFrom, atInlet((yNeckFrom + ySolidStop) / 2), inletDir, tubeSegs);
+  const inletShell = aimedCylinder(inletOuterR, yLargeIntoNeck - yMouth, atInlet((yMouth + yLargeIntoNeck) / 2), inletDir, tubeSegs);
+  const neckShell = aimedCylinder(tubeOuterR, ySolidStop - yNeckIntoLarge, atInlet((yNeckIntoLarge + ySolidStop) / 2), inletDir, tubeSegs);
   body = booleans.union(body, booleans.subtract(booleans.union(inletShell, neckShell), boreCut));
-  // Enlarged bore stays outside the torus. The torus-sized bore overlaps it and runs into the ring.
-  const yLargeBoreStop = yCrest - INLET_STEP_OUTSIDE_CREST_MM;
-  const yLargeBoreFree = yFree - 0.5;
+  // Enlarged bore stops at the step. The torus-sized bore overlaps it and runs the neck into the ring.
+  const yLargeBoreStop = yStep;
+  const yLargeBoreFree = yMouth - 0.5;
   const yBoreStop = yCenter + Math.min(0.8, boreR * 0.3);
   const yBoreFree = yLargeBoreStop - 0.35;
   body = booleans.subtract(

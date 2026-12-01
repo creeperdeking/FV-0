@@ -48,13 +48,15 @@ export const DISTRIBUTOR_WALL_MM = 1;
  */
 export const DISTRIBUTOR_INLET_BORE_MM = DISTRIBUTOR_BORE_MM + 2;
 
-/** How far outside the torus crest the enlarged inlet bore stops (mm). Shared with the adaptor socket. */
-export const INLET_STEP_OUTSIDE_CREST_MM = 0.25;
+/**
+ * Straight run of the inlet at the torus diameter (mm), from the ring crest
+ * out to where the bore steps up to `DISTRIBUTOR_INLET_BORE_MM`.
+ */
+export const INLET_NECK_MM = 20;
 
 /**
- * Extra inlet length past the stator rim (mm).
- * The tube already reaches the rim; this continues it so the socket is deeper
- * than the adaptor insertion.
+ * Extra inlet length past the stator rim (mm), on top of `INLET_NECK_MM`.
+ * The enlarged socket continues past the rim so it is deeper than the adaptor insertion.
  */
 export const INLET_EXTENSION_MM = 15;
 

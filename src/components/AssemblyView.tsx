@@ -6,6 +6,7 @@ import {
   ADAPTOR_MOUTH_STRAIGHT_MM,
   ADAPTOR_TAPER_MM,
   INLET_EXTENSION_MM,
+  INLET_NECK_MM,
   assemblyExtents,
   CAD_GEOMETRY_REV,
   exportFaceSegmentsForSetup,
@@ -93,7 +94,7 @@ function readStoredSectionXzY(): number {
 function sectionXzRangeMm(outerMm: number): { min: number; max: number } {
   const rim = outerMm / 2 + STATOR_OUTER_OVERHANG_MM;
   return {
-    min: -rim - INLET_EXTENSION_MM - ADAPTOR_TAPER_MM - ADAPTOR_MOUTH_STRAIGHT_MM - 5,
+    min: -rim - INLET_EXTENSION_MM - INLET_NECK_MM - ADAPTOR_TAPER_MM - ADAPTOR_MOUTH_STRAIGHT_MM - 5,
     max: rim + 5,
   };
 }

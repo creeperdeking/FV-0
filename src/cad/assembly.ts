@@ -28,7 +28,7 @@ import {
   DISTRIBUTOR_WALL_MM,
   FACE_SKIN_MM,
   INLET_EXTENSION_MM,
-  INLET_STEP_OUTSIDE_CREST_MM,
+  INLET_NECK_MM,
   OUTER_RIM_INSET_MM,
   STATOR_ABOVE_TORUS_MM,
   STATOR_OUTER_OVERHANG_MM,
@@ -69,7 +69,7 @@ export {
   DISTRIBUTOR_WALL_MM,
   FACE_SKIN_MM,
   INLET_EXTENSION_MM,
-  INLET_STEP_OUTSIDE_CREST_MM,
+  INLET_NECK_MM,
   OUTER_RIM_INSET_MM,
   STATOR_ABOVE_TORUS_MM,
   STATOR_OUTER_OVERHANG_MM,
@@ -93,7 +93,7 @@ export {
 export type { DistributorConeLayout };
 
 /** Bump when solid-building logic changes so the viewer can force a rebuild after HMR. */
-export const CAD_GEOMETRY_REV = 57;
+export const CAD_GEOMETRY_REV = 58;
 
 /** Target polygonal form error for print STL export (mm). */
 export const STL_FORM_ERROR_MM = 0.01;
