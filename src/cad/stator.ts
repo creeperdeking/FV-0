@@ -457,7 +457,7 @@ export async function buildStator(args: {
   const atInlet = (y: number): [number, number, number] => [0, y, zTubeCenter];
   // The socket fits the adaptor until `INLET_RELEASE_MM` short of the mouth, then both
   // the bore and the outer wall open at `INLET_RELEASE_DEG` so the wall stays the same thickness.
-  const release = Math.min(INLET_RELEASE_MM, Math.max(0.8, (yStep - yMouth) * 0.5));
+  const release = Math.min(INLET_RELEASE_MM, Math.max(0.8, yStep - yMouth - 3));
   const yRelease = yMouth + release;
   const releaseTan = Math.tan((INLET_RELEASE_DEG * Math.PI) / 180);
   const yShellJoin = yRelease - 0.25;

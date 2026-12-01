@@ -82,7 +82,7 @@ export const ADAPTOR_FIT_RADIAL_MM = 0.2;
  * How far inside the inlet mouth the socket starts opening away from the adaptor (mm).
  * The fit stays tight until this station.
  */
-export const INLET_RELEASE_MM = 5;
+export const INLET_RELEASE_MM = 10;
 
 /** Angle from the inlet axis at which that opening moves away from the adaptor (degrees). */
 export const INLET_RELEASE_DEG = 15;
