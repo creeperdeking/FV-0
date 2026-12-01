@@ -38,6 +38,7 @@ import {
   STATOR_RIB_BITE_MM,
   STATOR_SKIN_MM,
   STATOR_WALL_DEPTH_MM,
+  SUPPORT_DROP_MM,
   WASHER_FIT_CLEARANCE_MM,
 } from "./dimensions";
 import { lipToLipRiseMm, statorFaceProfile, yieldToUi, zOnProfile } from "./shape";
@@ -81,6 +82,7 @@ export {
   STATOR_RIB_BITE_MM,
   STATOR_SKIN_MM,
   STATOR_WALL_DEPTH_MM,
+  SUPPORT_DROP_MM,
   WASHER_FIT_CLEARANCE_MM,
 };
 export { lipToLipRiseMm, washerBayCount };
@@ -97,7 +99,7 @@ export {
 export type { DistributorConeLayout };
 
 /** Bump when solid-building logic changes so the viewer can force a rebuild after HMR. */
-export const CAD_GEOMETRY_REV = 68;
+export const CAD_GEOMETRY_REV = 69;
 
 /** Target polygonal form error for print STL export (mm). */
 export const STL_FORM_ERROR_MM = 0.01;

@@ -16,6 +16,7 @@ import {
   ADAPTOR_SPIGOT_MM,
   ADAPTOR_WALL_MM,
   DISTRIBUTOR_WALL_MM,
+  SUPPORT_DROP_MM,
 } from "./dimensions";
 import { aimedCylinder } from "./shape";
 import { inletSocket } from "./stator";
@@ -71,8 +72,8 @@ export function buildAdaptor(setup: Setup, segments: number): Geom3 {
   );
   const tube = booleans.subtract(shell, booleans.union(boreSpigot, boreTaper));
   // Triangular fins on the lower sides, outside the inlet. The spigot stays a plain cylinder.
-  // Ground is the distributor's underside: the inlet skin, below the adaptor's own tangent.
-  const zGround = z - socket.inletBoreR - DISTRIBUTOR_WALL_MM;
+  // Feet share the distributor sole's plane, below the inlet underside.
+  const zGround = z - socket.inletBoreR - DISTRIBUTOR_WALL_MM - SUPPORT_DROP_MM;
   const withFeet = booleans.union(tube, adaptorFins({ yMouth, yBell, yEnd, fitR, largeOuterR, zBottom: z - fitR, zGround }));
   // Boss is on the finished tube so the main bore already exists and can be
   // re-opened where the boss root dips into it. Mechanism: bleed.ts.

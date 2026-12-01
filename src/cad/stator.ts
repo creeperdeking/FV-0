@@ -10,6 +10,7 @@ import {
   DISTRIBUTOR_BORE_MM,
   DISTRIBUTOR_INLET_BORE_MM,
   DISTRIBUTOR_SOLE_MM,
+  SUPPORT_DROP_MM,
   DISTRIBUTOR_WALL_MM,
   INLET_EXTENSION_MM,
   INLET_FLARE_MM,
@@ -499,16 +500,17 @@ export async function buildStator(args: {
   if (airways.length > 0) body = booleans.subtract(body, airways.length === 1 ? airways[0]! : booleans.union(...airways));
   await yieldToUi();
 
-  // The inlet tube stands 1 mm lower than the torus tube. A flat ring under the
-  // torus brings that ring down to the inlet underside, level with the adaptor plate.
-  const zGround = zTubeCenter - inletOuterR;
+  // The inlet underside is 1 mm below the torus. The sole continues
+  // `SUPPORT_DROP_MM` past that, level with the adaptor feet.
+  const zGround = zTubeCenter - inletOuterR - SUPPORT_DROP_MM;
+  const soleH = DISTRIBUTOR_SOLE_MM + SUPPORT_DROP_MM;
   const soleOuterR = majorR + tubeOuterR;
   const soleInnerR = Math.max(0.5, majorR - tubeOuterR);
   const sole = transforms.translate(
-    [0, 0, zGround + DISTRIBUTOR_SOLE_MM / 2],
+    [0, 0, zGround + soleH / 2],
     booleans.subtract(
-      primitives.cylinder({ radius: soleOuterR, height: DISTRIBUTOR_SOLE_MM, segments: ringSegs }),
-      primitives.cylinder({ radius: soleInnerR, height: DISTRIBUTOR_SOLE_MM + 1, segments: ringSegs }),
+      primitives.cylinder({ radius: soleOuterR, height: soleH, segments: ringSegs }),
+      primitives.cylinder({ radius: soleInnerR, height: soleH + 1, segments: ringSegs }),
     ),
   );
   body = booleans.union(body, sole);

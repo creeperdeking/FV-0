@@ -133,7 +133,7 @@ export const ADAPTOR_FIN_THICK_MM = 2;
 
 /**
  * How far each fin's base reaches outward past the side of the tube (mm).
- * The base lies on the distributor's underside, which is the ground plane.
+ * The base lies on the shared foot plane, `SUPPORT_DROP_MM` below the inlet underside.
  */
 export const ADAPTOR_FIN_REACH_MM = 8;
 
@@ -142,16 +142,20 @@ export const ADAPTOR_FIN_BITE_MM = 0.6;
 
 /**
  * Thickness of the plate that joins the fins (mm).
- * It sits on the distributor underside and rises into the bottom skin,
- * staying short of the bore.
+ * It sits on the shared foot plane and the fins carry it up to the tube.
  */
 export const ADAPTOR_FIN_PLATE_MM = 1.6;
 
 /**
- * Thickness of the flat ring under the distributor torus (mm).
- * The inlet tube is 1 mm larger in radius, so its underside is the ground.
- * This ring's bottom is that same plane (level with the adaptor plate) and
- * its top stays short of the torus bore: wall 1 mm plus the 1 mm drop is
- * 2 mm, and 1.6 mm leaves 0.4 mm of skin.
+ * How far the distributor sole and the adaptor feet extend below the inlet
+ * underside (mm). Both bottoms stay on this same plane.
+ */
+export const SUPPORT_DROP_MM = 6;
+
+/**
+ * Thickness of the flat ring under the distributor torus (mm), measured above
+ * the inlet underside. `SUPPORT_DROP_MM` continues below that, so the ring
+ * reaches the shared foot plane. The top stays short of the torus bore: wall
+ * 1 mm plus the 1 mm drop is 2 mm, and 1.6 mm leaves 0.4 mm of skin.
  */
 export const DISTRIBUTOR_SOLE_MM = 1.6;
