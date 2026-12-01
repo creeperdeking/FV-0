@@ -14,17 +14,19 @@ import { meshFromGeom3 } from "../cad/jscadToThree";
 import { exportPartStl, type StlPart } from "../cad/stlExport";
 import type { Setup } from "../physics";
 
-const PART_KEYS = ["disk", "stator"] as const;
+const PART_KEYS = ["disk", "stator", "adaptor"] as const;
 type PartKey = (typeof PART_KEYS)[number];
 
 const PART_LABELS: Record<PartKey, string> = {
   disk: "Disk",
   stator: "Stator + distributor",
+  adaptor: "Adaptor",
 };
 
 const DEFAULT_VISIBLE: Record<PartKey, boolean> = {
   disk: true,
   stator: true,
+  adaptor: true,
 };
 
 const PART_VISIBILITY_KEY = "fv0-cad-parts-visible";
@@ -366,6 +368,7 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
       const parts: { key: PartKey; solid: typeof solids.disk; color: number; roughness: number }[] = [
         { key: "stator", solid: solids.stator, color: 0x5f6f82, roughness: 0.55 },
         { key: "disk", solid: solids.disk, color: 0xd4a24c, roughness: 0.62 },
+        { key: "adaptor", solid: solids.adaptor, color: 0x4f7d6d, roughness: 0.5 },
       ];
       const shown = visibleRef.current;
       for (const part of parts) {
@@ -508,6 +511,15 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
           title={`Contact plate at ${faceSegs} seg (≤${STL_FORM_ERROR_MM * 1e3} µm); ribs/torus/cones at ${bodySegs} seg`}
         >
           {exporting === "stator" ? "Exporting stator…" : "Download stator STL"}
+        </Button>
+        <Button
+          variant="outline-dark"
+          size="sm"
+          onClick={() => void downloadStl("adaptor")}
+          disabled={building || !!exporting}
+          title="Eccentric inlet adaptor"
+        >
+          {exporting === "adaptor" ? "Exporting adaptor…" : "Download adaptor STL"}
         </Button>
         {stale ? <span className="small text-secondary">CAD or parameters changed — rebuild to see the new solids</span> : null}
         {building ? <span className="small text-secondary">Building…</span> : null}

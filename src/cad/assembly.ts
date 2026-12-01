@@ -9,7 +9,7 @@
  * across the inner overhang. The outer rim is flush with the disk. Rotor breaks sit toward the hole by the lateral margin,
  * so the lower lip is the wide flat and can shift without meeting the cone.
  */
-import { booleans, extrusions, maths, primitives, transforms } from "@jscad/modeling";
+import { booleans, extrusions, hulls, maths, primitives, transforms } from "@jscad/modeling";
 import type { Geom2, Geom3 } from "@jscad/modeling/src/geometries/types";
 import { recessDepthM, type Setup } from "../physics";
 
@@ -61,8 +61,26 @@ export const DISTRIBUTOR_WALL_MM = 1;
  */
 export const DISTRIBUTOR_INLET_BORE_MM = 12;
 
+/** Adaptor mouth bore (mm). The eccentric taper opens up to this. */
+export const ADAPTOR_MOUTH_ID_MM = 32.8;
+
+/** Adaptor wall (mm). Same skin as the distributor. */
+export const ADAPTOR_WALL_MM = DISTRIBUTOR_WALL_MM;
+
+/** Radial slip clearance between the adaptor spigot and the inlet bore (mm). */
+export const ADAPTOR_FIT_RADIAL_MM = 0.2;
+
+/**
+ * Length of the eccentric taper (mm). The whole diameter growth is on one side,
+ * so this length keeps that wall near 30° from the tube axis.
+ */
+export const ADAPTOR_TAPER_MM = 40;
+
+/** How far the spigot is meant to enter the inlet (mm), shortened if the socket is shorter. */
+export const ADAPTOR_SPIGOT_MM = 12;
+
 /** Bump when solid-building logic changes so the viewer can force a rebuild after HMR. */
-export const CAD_GEOMETRY_REV = 47;
+export const CAD_GEOMETRY_REV = 48;
 
 /** Target polygonal form error for print STL export (mm). */
 export const STL_FORM_ERROR_MM = 0.01;
@@ -291,6 +309,8 @@ export type AssemblySolids = {
   disk: Geom3;
   /** Fused stator plate, underside ribs, and distributor plenum. */
   stator: Geom3;
+  /** Eccentric tube slipped into the distributor inlet. */
+  adaptor: Geom3;
 };
 
 export type AssemblyParams = {
@@ -651,6 +671,83 @@ function aimedCylinder(radius: number, length: number, origin: [number, number, 
   return transforms.transform(matrixAimZ(origin, normal), blank);
 }
 
+type InletSocket = {
+  /** Tube axis height (mm). */
+  z: number;
+  /** Inlet mouth plane, at the stator rim (mm, −Y). */
+  yMouth: number;
+  /** Where the Ø12 mm bore steps down to the torus bore (mm, −Y). */
+  yStep: number;
+  inletBoreR: number;
+};
+
+/** Mouth and step of the enlarged inlet bore. Must match `buildFusedStator`. */
+function inletSocket(setup: Setup): InletSocket {
+  const rInner = setup.innerMm / 2;
+  const rOuter = setup.outerMm / 2;
+  const feed = rInner + setup.feedFrac * (rOuter - rInner);
+  const tubeOuterR = DISTRIBUTOR_BORE_MM / 2 + DISTRIBUTOR_WALL_MM;
+  const stubR = Math.max(tubeOuterR + 0.5, feed);
+  const yCrest = -(stubR + tubeOuterR);
+  const yMouth = yCrest - distributorInletLenMm(setup);
+  return {
+    z: zOnProfile(statorFaceProfile(setup), feed) - distributorTipHeightMm(),
+    yMouth,
+    yStep: yCrest - 0.25,
+    inletBoreR: DISTRIBUTOR_INLET_BORE_MM / 2,
+  };
+}
+
+/**
+ * Spigot length that stays inside the Ø12 mm socket, short of the Ø10 mm step.
+ */
+function adaptorSpigotLenMm(socketMm: number): number {
+  const room = socketMm - 0.4;
+  if (room < 1) return Math.max(0.4, socketMm * 0.6);
+  return Math.min(ADAPTOR_SPIGOT_MM, room);
+}
+
+/**
+ * Separate adaptor. A round spigot slips into the inlet. Beyond the rim an
+ * eccentric taper opens to `ADAPTOR_MOUTH_ID_MM`. Both cylinders are tangent
+ * to the same top plane (+Z, toward the stator), so that side is straight and
+ * the piece can lie on it. The flare grows downward, clear of the plate.
+ */
+function buildInletAdaptor(setup: Setup, segments: number): Geom3 {
+  const socket = inletSocket(setup);
+  const wall = ADAPTOR_WALL_MM;
+  const fitR = socket.inletBoreR - ADAPTOR_FIT_RADIAL_MM;
+  const smallBoreR = fitR - wall;
+  const largeBoreR = ADAPTOR_MOUTH_ID_MM / 2;
+  const largeOuterR = largeBoreR + wall;
+  const z = socket.z;
+  const zLarge = z - (largeOuterR - fitR);
+  const segs = Math.max(48, segments);
+  const dir: [number, number, number] = [0, -1, 0];
+  const yMouth = socket.yMouth;
+  const spigotLen = adaptorSpigotLenMm(socket.yStep - yMouth);
+  const yTip = yMouth + spigotLen;
+  const yBell = yMouth - ADAPTOR_TAPER_MM;
+  const span = (r: number, y0: number, y1: number, zc: number) =>
+    aimedCylinder(r, Math.abs(y1 - y0), [0, (y0 + y1) / 2, zc], dir, segs);
+
+  // Spigot stays a true cylinder inside the inlet. The hull starts at the rim, so the
+  // flare cannot swell the inserted length and meet the inlet wall.
+  const spigot = span(fitR, yTip, yMouth - 0.2, z);
+  const taper = hulls.hull(
+    span(fitR, yMouth - 0.35, yMouth - 0.05, z),
+    span(largeOuterR, yBell, yBell + 0.4, zLarge),
+  );
+  const shell = booleans.union(spigot, taper);
+  // Bore is a union, not one hull: hulling the large mouth back to the spigot tip would cone the spigot open.
+  const boreSpigot = span(smallBoreR, yTip + 0.45, yMouth - 0.25, z);
+  const boreTaper = hulls.hull(
+    span(smallBoreR, yMouth - 0.4, yMouth - 0.05, z),
+    span(largeBoreR, yBell - 0.5, yBell + 0.2, zLarge),
+  );
+  return booleans.subtract(shell, booleans.union(boreSpigot, boreTaper));
+}
+
 /**
  * Lean hovering disk: lipped floor, outer rim, open inner hole, radial ribs,
  * plus a circumferential washer stop so added washers cannot slide inward down the cone.
@@ -893,8 +990,9 @@ export async function buildAssembly(params: AssemblyParams): Promise<AssemblySol
   await yieldToUi();
 
   const stator = await buildFusedStator({ setup, orificeMm, washerMm, bodySegments: segments });
+  const adaptor = buildInletAdaptor(setup, segments);
 
-  return { disk, stator };
+  return { disk, stator, adaptor };
 }
 
 /** STL disk: high-res contact floor only; ribs/rim at preview resolution. */
@@ -915,6 +1013,12 @@ export async function buildStatorForExport(params: Omit<AssemblyParams, "gapMm" 
     bodySegments,
     faceSegments,
   });
+}
+
+/** STL adaptor. Roundness follows the mouth, not the contact-face segment count. */
+export function buildAdaptorForExport(params: Omit<AssemblyParams, "gapMm" | "segments"> & { bodySegments?: number }): Geom3 {
+  const bodySegments = params.bodySegments ?? previewSegmentsForSetup(params.setup);
+  return buildInletAdaptor(params.setup, bodySegments);
 }
 
 export function assemblyExtents(setup: Setup): { rOuter: number; feed: number; faceAtFeed: number } {
