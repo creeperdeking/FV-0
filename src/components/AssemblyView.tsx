@@ -13,6 +13,7 @@ import {
   INLET_NECK_MM,
   assemblyExtents,
   CAD_GEOMETRY_REV,
+  distributorGroundZMm,
   exportFaceSegmentsForSetup,
   getCachedAssembly,
   previewSegmentsForSetup,
@@ -262,9 +263,36 @@ type Props = CadInputs;
 /** True isometric direction in a Y-up scene (equal foreshortening on X/Y/Z). */
 const ISO_DIR = new THREE.Vector3(1, 1, 1).normalize();
 
+const GROUND_GRID_STEP_MM = 10;
+
+/** 1 cm grid on the shared foot plane. Model Z is Three.js Y. */
+function replaceGroundGrid(scene: THREE.Scene, setup: Setup): void {
+  const previous = scene.getObjectByName("ground-grid");
+  if (previous) {
+    scene.remove(previous);
+    disposeObject(previous);
+  }
+  const rim = setup.outerMm / 2 + STATOR_OUTER_OVERHANG_MM;
+  const span = sectionXzRangeMm(setup.outerMm);
+  const reach = Math.max(rim, Math.abs(span.min), Math.abs(span.max));
+  const half = Math.ceil((reach + 30) / GROUND_GRID_STEP_MM) * GROUND_GRID_STEP_MM;
+  const size = half * 2;
+  const grid = new THREE.GridHelper(size, size / GROUND_GRID_STEP_MM, 0xa89884, 0xcfc6b8);
+  grid.name = "ground-grid";
+  grid.position.y = distributorGroundZMm(setup) - 0.15;
+  const materials = Array.isArray(grid.material) ? grid.material : [grid.material];
+  for (const material of materials) {
+    material.transparent = true;
+    material.opacity = 0.9;
+    material.depthWrite = false;
+  }
+  scene.add(grid);
+}
+
 type View = {
   camera: THREE.OrthographicCamera;
   controls: OrbitControls;
+  scene: THREE.Scene;
   content: THREE.Group;
   sun: THREE.DirectionalLight;
   renderer: THREE.WebGLRenderer;
@@ -376,7 +404,7 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
       renderer.setSize(width, height, false);
     };
 
-    view.current = { camera, controls, content, sun, renderer, span: 0, faceAtFeed: 0, framed: false, fitOrtho };
+    view.current = { camera, controls, scene, content, sun, renderer, span: 0, faceAtFeed: 0, framed: false, fitOrtho };
 
     const resize = () => {
       if (!view.current) return;
@@ -402,6 +430,8 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
       persistCamera();
       controls.removeEventListener("end", persistCamera);
       controls.dispose();
+      const grid = scene.getObjectByName("ground-grid");
+      if (grid) disposeObject(grid);
       disposeObject(content);
       renderer.dispose();
       element.removeChild(renderer.domElement);
@@ -422,6 +452,7 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
       if (cancel || !view.current) return;
 
       const live = view.current;
+      replaceGroundGrid(live.scene, built.setup);
       const drawnGapMm = Math.max(built.gapUm * 1e-3, 0.04 * built.setup.outerMm);
       const { rOuter, faceAtFeed } = assemblyExtents(built.setup);
 

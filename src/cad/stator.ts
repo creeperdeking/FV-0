@@ -131,6 +131,16 @@ export function distributorTipHeightMm(): number {
   return STATOR_SKIN_MM + STATOR_ABOVE_TORUS_MM + DISTRIBUTOR_BORE_MM / 2 + DISTRIBUTOR_WALL_MM;
 }
 
+/** Height of the shared foot plane (mm). The distributor ring and the adaptor feet sit on it. */
+export function distributorGroundZMm(setup: Setup): number {
+  const rInner = setup.innerMm / 2;
+  const rOuter = setup.outerMm / 2;
+  const feed = rInner + setup.feedFrac * (rOuter - rInner);
+  const zTubeCenter = zOnProfile(statorFaceProfile(setup), feed) - distributorTipHeightMm();
+  const inletOuterR = Math.max(DISTRIBUTOR_INLET_BORE_MM / 2, DISTRIBUTOR_BORE_MM / 2) + DISTRIBUTOR_WALL_MM;
+  return zTubeCenter - inletOuterR - SUPPORT_DROP_MM;
+}
+
 /**
  * Inlet length outside the torus wall (mm), from the crest to the mouth.
  * `INLET_NECK_MM` of that is the torus-diameter straight run, then `INLET_FLARE_MM`
