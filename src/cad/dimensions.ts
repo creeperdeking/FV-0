@@ -49,13 +49,22 @@ export const DISTRIBUTOR_WALL_MM = 1;
 export const DISTRIBUTOR_INLET_BORE_MM = DISTRIBUTOR_BORE_MM + 2;
 
 /**
- * Straight run of the inlet at the torus diameter (mm), from the ring crest
- * out to where the bore steps up to `DISTRIBUTOR_INLET_BORE_MM`.
+ * Straight run of the inlet at the torus diameter (mm),
+ * after the enlarged socket and before the flare into the ring.
  */
 export const INLET_NECK_MM = 20;
 
 /**
- * Extra inlet length past the stator rim (mm), on top of `INLET_NECK_MM`.
+ * Length of the gentle enlargement where the inlet meets the torus (mm).
+ * The width grows from the tube diameter to `INLET_FLARE_WIDTH_MM` at the ring.
+ */
+export const INLET_FLARE_MM = 20;
+
+/** Width of the inlet across the torus where the two meet (mm). */
+export const INLET_FLARE_WIDTH_MM = 30;
+
+/**
+ * Extra inlet length past the stator rim (mm), on top of the neck and the flare.
  * The enlarged socket continues past the rim so it is deeper than the adaptor insertion.
  */
 export const INLET_EXTENSION_MM = 15;

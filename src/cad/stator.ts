@@ -2,7 +2,7 @@
  * Fused stator plate, underside ribs, and distributor plenum (torus, orifice cones, inlet).
  * The inlet socket is the surface the adaptor spigot fits, so both pieces read it from here.
  */
-import { booleans, extrusions, primitives, transforms } from "@jscad/modeling";
+import { booleans, extrusions, hulls, primitives, transforms } from "@jscad/modeling";
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
 import type { Setup } from "../physics";
 import {
@@ -12,6 +12,8 @@ import {
   DISTRIBUTOR_SOLE_MM,
   DISTRIBUTOR_WALL_MM,
   INLET_EXTENSION_MM,
+  INLET_FLARE_MM,
+  INLET_FLARE_WIDTH_MM,
   INLET_NECK_MM,
   OUTER_RIM_INSET_MM,
   STATOR_ABOVE_TORUS_MM,
@@ -124,8 +126,8 @@ export function distributorTipHeightMm(): number {
 
 /**
  * Inlet length outside the torus wall (mm), from the crest to the mouth.
- * `INLET_NECK_MM` of that is the torus-diameter straight run. The rest is the
- * enlarged socket, and the mouth ends `INLET_NECK_MM + INLET_EXTENSION_MM` past the stator rim.
+ * `INLET_NECK_MM` of that is the torus-diameter straight run, then `INLET_FLARE_MM`
+ * widens to the ring. The mouth ends `INLET_NECK_MM + INLET_FLARE_MM + INLET_EXTENSION_MM` past the stator rim.
  */
 export function distributorInletLenMm(setup: Setup): number {
   const rInner = setup.innerMm / 2;
@@ -136,7 +138,7 @@ export function distributorInletLenMm(setup: Setup): number {
   const rStatorOut = rOuter + STATOR_OUTER_OVERHANG_MM;
   // yCrest = -(stubR + tubeOuterR). The flush tip would sit at −rStatorOut.
   const flush = Math.max(0.5, rStatorOut - stubR - tubeOuterR);
-  return flush + INLET_NECK_MM + INLET_EXTENSION_MM;
+  return flush + INLET_NECK_MM + INLET_FLARE_MM + INLET_EXTENSION_MM;
 }
 
 type DistributorConeFit = {
@@ -203,8 +205,8 @@ export function inletSocket(setup: Setup): InletSocket {
   return {
     z: zOnProfile(statorFaceProfile(setup), feed) - distributorTipHeightMm(),
     yMouth,
-    // Torus-diameter straight run from the crest out to this step.
-    yStep: yCrest - INLET_NECK_MM,
+    // Straight run, then the flare, between this step and the crest.
+    yStep: yCrest - INLET_NECK_MM - INLET_FLARE_MM,
     inletBoreR: DISTRIBUTOR_INLET_BORE_MM / 2,
   };
 }
@@ -265,6 +267,54 @@ async function addMirroredStatorWalls(
   if (ribs) stator = booleans.union(stator, booleans.subtract(ribs, ribClip));
 
   return stator;
+}
+
+/** Short elliptic disk. Axis along Y, width along X, height along Z. */
+function inletDisk(halfWidth: number, halfHeight: number, y: number, z: number, segments: number): Geom3 {
+  const disk = primitives.cylinderElliptic({
+    height: 0.6,
+    startRadius: [halfWidth, halfHeight],
+    endRadius: [halfWidth, halfHeight],
+    segments,
+    center: [0, 0, 0],
+  });
+  // Cylinder axis is Z and the section is X–Y. Stand it so the axis lies along Y and Y becomes Z.
+  const stood = transforms.rotateX(Math.PI / 2, disk);
+  return transforms.translate([0, y, z], stood);
+}
+
+/**
+ * Widening from the straight neck into the torus. At the ring crest the junction
+ * is `INLET_FLARE_WIDTH_MM` across and still the tube height, so it meets the ring
+ * instead of butting into it as a sharp tee.
+ */
+function inletFlare(args: {
+  yFlare: number;
+  yCenter: number;
+  tubeOuterR: number;
+  boreR: number;
+  majorR: number;
+  z: number;
+  segments: number;
+}): { shell: Geom3; bore: Geom3 } {
+  const { yFlare, yCenter, tubeOuterR, boreR, majorR, z, segments } = args;
+  const yCrest = yCenter - tubeOuterR;
+  const span = yCenter - yFlare;
+  const fraction = span > 0 ? (yCrest - yFlare) / span : 1;
+  // Stay inside the torus tube at the centreline, with a little skin left.
+  const maxHalf = Math.sqrt(Math.max(0, tubeOuterR * (2 * majorR + tubeOuterR))) - 0.4;
+  const want = tubeOuterR + (INLET_FLARE_WIDTH_MM / 2 - tubeOuterR) / Math.max(fraction, 0.25);
+  const halfWide = Math.max(tubeOuterR, Math.min(want, Math.max(tubeOuterR, maxHalf)));
+  const shell = hulls.hull(
+    inletDisk(tubeOuterR, tubeOuterR, yFlare, z, segments),
+    inletDisk(halfWide, tubeOuterR, yCenter, z, segments),
+  );
+  const boreHalf = Math.max(boreR, halfWide - DISTRIBUTOR_WALL_MM);
+  const bore = hulls.hull(
+    inletDisk(boreR, boreR, yFlare, z, segments),
+    inletDisk(boreHalf, boreR, yCenter, z, segments),
+  );
+  return { shell, bore };
 }
 
 /**
@@ -370,17 +420,27 @@ export async function buildStator(args: {
   const ySolidStop = yCenter + 0.2;
   const inletBoreR = Math.max(DISTRIBUTOR_INLET_BORE_MM / 2, boreR);
   const inletOuterR = inletBoreR + DISTRIBUTOR_WALL_MM;
-  // `yMouth` is the enlarged socket. `yStep` is where it steps down, leaving
-  // `INLET_NECK_MM` of torus-diameter tube before the ring. The two shells overlap
-  // at the step; the neck continues through the ring the way the original stub did.
+  // The enlarged socket steps down to a straight torus-diameter neck, then the
+  // flare widens across the ring. The neck shell still runs into the torus; the
+  // flare is the surface you see at the joint.
   const { yMouth, yStep } = inletSocket(setup);
+  const yFlare = yStep + INLET_NECK_MM;
   const yLargeIntoNeck = yStep + 0.4;
   const yNeckIntoLarge = yStep - 0.2;
   const atInlet = (y: number): [number, number, number] => [0, y, zTubeCenter];
   const inletShell = aimedCylinder(inletOuterR, yLargeIntoNeck - yMouth, atInlet((yMouth + yLargeIntoNeck) / 2), inletDir, tubeSegs);
   const neckShell = aimedCylinder(tubeOuterR, ySolidStop - yNeckIntoLarge, atInlet((yNeckIntoLarge + ySolidStop) / 2), inletDir, tubeSegs);
-  body = booleans.union(body, booleans.subtract(booleans.union(inletShell, neckShell), boreCut));
-  // Enlarged bore stops at the step. The torus-sized bore overlaps it and runs the neck into the ring.
+  const flare = inletFlare({
+    yFlare,
+    yCenter,
+    tubeOuterR,
+    boreR,
+    majorR,
+    z: zTubeCenter,
+    segments: Math.max(tubeSegs, 24),
+  });
+  body = booleans.union(body, booleans.subtract(booleans.union(inletShell, neckShell, flare.shell), boreCut));
+  // Enlarged bore stops at the step. The torus-sized bore runs the neck, and the flare bore opens across the ring.
   const yLargeBoreStop = yStep;
   const yLargeBoreFree = yMouth - 0.5;
   const yBoreStop = yCenter + Math.min(0.8, boreR * 0.3);
@@ -390,6 +450,7 @@ export async function buildStator(args: {
     booleans.union(
       aimedCylinder(inletBoreR, yLargeBoreStop - yLargeBoreFree, atInlet((yLargeBoreFree + yLargeBoreStop) / 2), inletDir, tubeSegs),
       aimedCylinder(boreR, yBoreStop - yBoreFree, atInlet((yBoreFree + yBoreStop) / 2), inletDir, tubeSegs),
+      flare.bore,
     ),
   );
   await yieldToUi();
