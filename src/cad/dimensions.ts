@@ -52,7 +52,7 @@ export const DISTRIBUTOR_INLET_BORE_MM = DISTRIBUTOR_BORE_MM + 2;
  * Straight run of the inlet at the torus diameter (mm),
  * after the enlarged socket and before the flare into the ring.
  */
-export const INLET_NECK_MM = 15;
+export const INLET_NECK_MM = 5;
 
 /**
  * Length of the gentle enlargement where the inlet meets the torus (mm).
@@ -67,7 +67,7 @@ export const INLET_FLARE_WIDTH_MM = 30;
  * Extra inlet length past the stator rim (mm), on top of the neck and the flare.
  * The enlarged socket continues past the rim so it is deeper than the adaptor insertion.
  */
-export const INLET_EXTENSION_MM = 15;
+export const INLET_EXTENSION_MM = 25;
 
 /** Adaptor mouth bore (mm). The eccentric taper opens up to this. */
 export const ADAPTOR_MOUTH_ID_MM = 32.8;
@@ -129,7 +129,7 @@ export const BLEED_SCREW_LENGTH_MM = 16;
  * and still short of the bore step on the Small prototype. Shortened if a
  * socket is shallower than this.
  */
-export const ADAPTOR_SPIGOT_MM = 18;
+export const ADAPTOR_SPIGOT_MM = 28;
 
 /**
  * Spacing of the adaptor fins along the tube outside the inlet (mm).
