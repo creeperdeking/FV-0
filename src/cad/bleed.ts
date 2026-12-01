@@ -97,6 +97,7 @@ import {
   ADAPTOR_MOUTH_ID_MM,
   ADAPTOR_MOUTH_STRAIGHT_MM,
   ADAPTOR_NECK_MM,
+  ADAPTOR_STUB_MM,
   ADAPTOR_TAPER_MM,
   ADAPTOR_WALL_MM,
   BLEED_CONE_HALF_DEG,
@@ -138,6 +139,8 @@ export type AdaptorMouth = {
   /** Centre height of the Ø32.8 mouth. */
   zLarge: number;
   yMouth: number;
+  /** End of the straight spigot outside the distributor, start of the taper. */
+  yStub: number;
   /** End of the eccentric taper, start of the reduced straight run. */
   yBell: number;
   /** End of the reduced straight run, start of the expanding neck. */
@@ -166,7 +169,8 @@ export function adaptorMouthFrame(setup: Setup): AdaptorMouth {
   const largeBoreR = ADAPTOR_MOUTH_ID_MM / 2;
   const largeOuterR = largeBoreR + ADAPTOR_WALL_MM;
   const fitR = socket.inletBoreR - ADAPTOR_FIT_RADIAL_MM;
-  const yBell = socket.yMouth - ADAPTOR_TAPER_MM;
+  const yStub = socket.yMouth - ADAPTOR_STUB_MM;
+  const yBell = yStub - ADAPTOR_TAPER_MM;
   const yNeck = yBell - ADAPTOR_BODY_STRAIGHT_MM;
   const yLip = yNeck - ADAPTOR_NECK_MM;
   const bottom = socket.z - fitR;
@@ -174,6 +178,7 @@ export function adaptorMouthFrame(setup: Setup): AdaptorMouth {
     zBody: bottom + bodyOuterR,
     zLarge: bottom + largeOuterR,
     yMouth: socket.yMouth,
+    yStub,
     yBell,
     yNeck,
     yLip,

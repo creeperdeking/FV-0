@@ -6,6 +6,7 @@ import {
   ADAPTOR_BODY_STRAIGHT_MM,
   ADAPTOR_MOUTH_STRAIGHT_MM,
   ADAPTOR_NECK_MM,
+  ADAPTOR_STUB_MM,
   ADAPTOR_TAPER_MM,
   INLET_EXTENSION_MM,
   INLET_FLARE_MM,
@@ -102,6 +103,7 @@ function sectionXzRangeMm(outerMm: number): { min: number; max: number } {
       INLET_EXTENSION_MM -
       INLET_NECK_MM -
       INLET_FLARE_MM -
+      ADAPTOR_STUB_MM -
       ADAPTOR_TAPER_MM -
       ADAPTOR_BODY_STRAIGHT_MM -
       ADAPTOR_NECK_MM -

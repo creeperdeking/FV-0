@@ -22,6 +22,7 @@ import {
   ADAPTOR_MOUTH_STRAIGHT_MM,
   ADAPTOR_NECK_MM,
   ADAPTOR_SPIGOT_MM,
+  ADAPTOR_STUB_MM,
   ADAPTOR_TAPER_MM,
   ADAPTOR_WALL_MM,
   BLEED_LIFT_MM,
@@ -73,6 +74,7 @@ export {
   ADAPTOR_MOUTH_STRAIGHT_MM,
   ADAPTOR_NECK_MM,
   ADAPTOR_SPIGOT_MM,
+  ADAPTOR_STUB_MM,
   ADAPTOR_TAPER_MM,
   ADAPTOR_WALL_MM,
   BLEED_LIFT_MM,
@@ -120,9 +122,9 @@ export type { DistributorConeLayout };
 export const PART_REV = {
   disk: 1,
   stator: 1,
-  adaptor: 5,
-  bleedPlug: 3,
-  bleedCap: 3,
+  adaptor: 6,
+  bleedPlug: 4,
+  bleedCap: 4,
 } as const;
 
 export type AssemblyPart = keyof typeof PART_REV;

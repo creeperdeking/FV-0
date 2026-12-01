@@ -91,6 +91,12 @@ export const INLET_RELEASE_MM = 10;
 export const INLET_RELEASE_DEG = 15;
 
 /**
+ * Straight run of the spigot diameter outside the distributor mouth (mm),
+ * before the eccentric taper. Keeps the taper clear of the inlet's opening.
+ */
+export const ADAPTOR_STUB_MM = 5;
+
+/**
  * Length of the eccentric taper (mm). The whole diameter growth is on one side,
  * up to `ADAPTOR_BODY_ID_MM`, so the bottom stays a straight generator.
  */
