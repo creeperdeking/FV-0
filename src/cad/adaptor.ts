@@ -6,14 +6,8 @@
 import { booleans, hulls } from "@jscad/modeling";
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
 import type { Setup } from "../physics";
-import {
-  ADAPTOR_FIT_RADIAL_MM,
-  ADAPTOR_MOUTH_ID_MM,
-  ADAPTOR_MOUTH_STRAIGHT_MM,
-  ADAPTOR_SPIGOT_MM,
-  ADAPTOR_TAPER_MM,
-  ADAPTOR_WALL_MM,
-} from "./dimensions";
+import { attachBleed, adaptorMouthFrame } from "./bleed";
+import { ADAPTOR_SPIGOT_MM, ADAPTOR_WALL_MM } from "./dimensions";
 import { aimedCylinder } from "./shape";
 import { inletSocket } from "./stator";
 
@@ -35,20 +29,15 @@ function adaptorSpigotLenMm(socketMm: number): number {
  */
 export function buildAdaptor(setup: Setup, segments: number): Geom3 {
   const socket = inletSocket(setup);
+  const mouth = adaptorMouthFrame(setup);
   const wall = ADAPTOR_WALL_MM;
-  const fitR = socket.inletBoreR - ADAPTOR_FIT_RADIAL_MM;
+  const { fitR, largeBoreR, largeOuterR, zLarge, yMouth, yBell, yEnd } = mouth;
   const smallBoreR = fitR - wall;
-  const largeBoreR = ADAPTOR_MOUTH_ID_MM / 2;
-  const largeOuterR = largeBoreR + wall;
   const z = socket.z;
-  const zLarge = z + (largeOuterR - fitR);
   const segs = Math.max(48, segments);
   const dir: [number, number, number] = [0, -1, 0];
-  const yMouth = socket.yMouth;
   const spigotLen = adaptorSpigotLenMm(socket.yStep - yMouth);
   const yTip = yMouth + spigotLen;
-  const yBell = yMouth - ADAPTOR_TAPER_MM;
-  const yEnd = yBell - ADAPTOR_MOUTH_STRAIGHT_MM;
   const span = (r: number, y0: number, y1: number, zc: number) =>
     aimedCylinder(r, Math.abs(y1 - y0), [0, (y0 + y1) / 2, zc], dir, segs);
 
@@ -67,5 +56,6 @@ export function buildAdaptor(setup: Setup, segments: number): Geom3 {
     span(smallBoreR, yMouth - 0.4, yMouth - 0.05, z),
     span(largeBoreR, yEnd - 0.5, yBell + 0.2, zLarge),
   );
-  return booleans.subtract(shell, booleans.union(boreSpigot, boreTaper));
+  const tube = booleans.subtract(shell, booleans.union(boreSpigot, boreTaper));
+  return attachBleed(tube, setup, segs);
 }

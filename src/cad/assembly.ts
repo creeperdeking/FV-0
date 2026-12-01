@@ -8,6 +8,7 @@
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
 import type { Setup } from "../physics";
 import { buildAdaptor } from "./adaptor";
+import { buildBleedCap, buildBleedPlug } from "./bleed";
 import { buildDisk, washerBayCount } from "./disk";
 import {
   ADAPTOR_FIT_RADIAL_MM,
@@ -16,6 +17,9 @@ import {
   ADAPTOR_SPIGOT_MM,
   ADAPTOR_TAPER_MM,
   ADAPTOR_WALL_MM,
+  BLEED_LIFT_MM,
+  BLEED_SCREW_LENGTH_MM,
+  BLEED_THROAT_MM,
   DISK_SKIN_MM,
   DISTRIBUTOR_BORE_MM,
   DISTRIBUTOR_INLET_BORE_MM,
@@ -52,6 +56,9 @@ export {
   ADAPTOR_SPIGOT_MM,
   ADAPTOR_TAPER_MM,
   ADAPTOR_WALL_MM,
+  BLEED_LIFT_MM,
+  BLEED_SCREW_LENGTH_MM,
+  BLEED_THROAT_MM,
   DISK_SKIN_MM,
   DISTRIBUTOR_BORE_MM,
   DISTRIBUTOR_INLET_BORE_MM,
@@ -81,7 +88,7 @@ export {
 export type { DistributorConeLayout };
 
 /** Bump when solid-building logic changes so the viewer can force a rebuild after HMR. */
-export const CAD_GEOMETRY_REV = 50;
+export const CAD_GEOMETRY_REV = 51;
 
 /** Target polygonal form error for print STL export (mm). */
 export const STL_FORM_ERROR_MM = 0.01;
@@ -134,8 +141,12 @@ export type AssemblySolids = {
   disk: Geom3;
   /** Fused stator plate, underside ribs, and distributor plenum. */
   stator: Geom3;
-  /** Eccentric tube slipped into the distributor inlet. */
+  /** Eccentric tube slipped into the distributor inlet, with the bleed boss. */
   adaptor: Geom3;
+  /** Cone plug that seats in the bleed boss. An M3 nut slides into its side pocket. */
+  bleedPlug: Geom3;
+  /** Bayonet cap the M3 screw bears on. */
+  bleedCap: Geom3;
 };
 
 export type AssemblyParams = {
@@ -184,8 +195,10 @@ export async function buildAssembly(params: AssemblyParams): Promise<AssemblySol
 
   const stator = await buildStator({ setup, orificeMm, washerMm, bodySegments: segments });
   const adaptor = buildAdaptor(setup, segments);
+  const bleedPlug = buildBleedPlug(setup, segments);
+  const bleedCap = buildBleedCap(setup, segments);
 
-  return { disk, stator, adaptor };
+  return { disk, stator, adaptor, bleedPlug, bleedCap };
 }
 
 /** STL disk: high-res contact floor only; ribs/rim at preview resolution. */
@@ -218,6 +231,18 @@ export function buildAdaptorForExport(
 ): Geom3 {
   const bodySegments = params.bodySegments ?? previewSegmentsForSetup(params.setup);
   return buildAdaptor(params.setup, bodySegments);
+}
+
+/** STL bleed plug. */
+export function buildBleedPlugForExport(params: Omit<AssemblyParams, "gapMm" | "segments"> & { bodySegments?: number }): Geom3 {
+  const bodySegments = params.bodySegments ?? previewSegmentsForSetup(params.setup);
+  return buildBleedPlug(params.setup, bodySegments);
+}
+
+/** STL bleed cap. */
+export function buildBleedCapForExport(params: Omit<AssemblyParams, "gapMm" | "segments"> & { bodySegments?: number }): Geom3 {
+  const bodySegments = params.bodySegments ?? previewSegmentsForSetup(params.setup);
+  return buildBleedCap(params.setup, bodySegments);
 }
 
 export function assemblyExtents(setup: Setup): { rOuter: number; feed: number; faceAtFeed: number } {

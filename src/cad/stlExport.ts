@@ -3,6 +3,8 @@ import type { Geom3 } from "@jscad/modeling/src/geometries/types";
 import type { Setup } from "../physics";
 import {
   buildAdaptorForExport,
+  buildBleedCapForExport,
+  buildBleedPlugForExport,
   buildDiskForExport,
   buildStatorForExport,
   exportFaceSegmentsForSetup,
@@ -10,7 +12,7 @@ import {
   STL_FORM_ERROR_MM,
 } from "./assembly";
 
-export type StlPart = "disk" | "stator" | "adaptor";
+export type StlPart = "disk" | "stator" | "adaptor" | "bleedPlug" | "bleedCap";
 
 function downloadBlob(filename: string, data: BlobPart, mime: string): void {
   const blob = new Blob([data], { type: mime });
@@ -61,34 +63,37 @@ export async function exportPartStl(
   onProgress?.({ phase: "building", faceSegments, bodySegments });
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
+  const exportArgs = {
+    setup: args.setup,
+    orificeMm: args.orificeMm,
+    washerMm: args.washerMm,
+    faceSegments,
+    bodySegments,
+  };
   const solid =
     part === "disk"
-      ? await buildDiskForExport({
-          setup: args.setup,
-          orificeMm: args.orificeMm,
-          washerMm: args.washerMm,
-          faceSegments,
-          bodySegments,
-        })
+      ? await buildDiskForExport(exportArgs)
       : part === "stator"
-        ? await buildStatorForExport({
-            setup: args.setup,
-            orificeMm: args.orificeMm,
-            washerMm: args.washerMm,
-            faceSegments,
-            bodySegments,
-          })
-        : buildAdaptorForExport({
-            setup: args.setup,
-            orificeMm: args.orificeMm,
-            washerMm: args.washerMm,
-            bodySegments,
-          });
+        ? await buildStatorForExport(exportArgs)
+        : part === "adaptor"
+          ? buildAdaptorForExport(exportArgs)
+          : part === "bleedPlug"
+            ? buildBleedPlugForExport(exportArgs)
+            : buildBleedCapForExport(exportArgs);
 
   onProgress?.({ phase: "serializing", faceSegments, bodySegments });
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
   const buffer = solidToBinaryStl(solid);
-  const name = part === "disk" ? "fv0-disk" : part === "stator" ? "fv0-stator-distributor" : "fv0-adaptor";
+  const name =
+    part === "disk"
+      ? "fv0-disk"
+      : part === "stator"
+        ? "fv0-stator-distributor"
+        : part === "adaptor"
+          ? "fv0-adaptor"
+          : part === "bleedPlug"
+            ? "fv0-bleed-plug"
+            : "fv0-bleed-cap";
   downloadBlob(`${name}-face${faceSegments}seg.stl`, buffer, "application/sla");
   onProgress?.({ phase: "done", faceSegments, bodySegments });
   return { faceSegments, bodySegments, formErrorUm };

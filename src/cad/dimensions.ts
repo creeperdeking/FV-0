@@ -65,5 +65,17 @@ export const ADAPTOR_TAPER_MM = 40;
 /** Straight tube of the mouth diameter beyond the taper (mm). */
 export const ADAPTOR_MOUTH_STRAIGHT_MM = 30;
 
+/** Bleed cone half-angle from the boss axis (degrees). Lift opens an annular gap of sin(this). */
+export const BLEED_CONE_HALF_DEG = 20;
+
+/** Hole through the adaptor wall under the bleed seat (mm). Full-open area is this throat. */
+export const BLEED_THROAT_MM = 5.5;
+
+/** How far the screw can lift the plug off the seat (mm). */
+export const BLEED_LIFT_MM = 4;
+
+/** M3 socket-head cap screw, length under the head (mm). One plain M3 nut sits in the plug. */
+export const BLEED_SCREW_LENGTH_MM = 16;
+
 /** How far the spigot is meant to enter the inlet (mm), shortened if the socket is shorter. */
 export const ADAPTOR_SPIGOT_MM = 12;
