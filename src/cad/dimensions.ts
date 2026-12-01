@@ -52,7 +52,7 @@ export const DISTRIBUTOR_INLET_BORE_MM = DISTRIBUTOR_BORE_MM + 2;
  * Straight run of the inlet at the torus diameter (mm),
  * after the enlarged socket and before the flare into the ring.
  */
-export const INLET_NECK_MM = 5;
+export const INLET_NECK_MM = 15;
 
 /**
  * Length of the gentle enlargement where the inlet meets the torus (mm).
