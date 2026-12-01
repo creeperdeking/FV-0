@@ -3,11 +3,14 @@ import { Button, Form } from "react-bootstrap";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import {
+  ADAPTOR_MOUTH_STRAIGHT_MM,
+  ADAPTOR_TAPER_MM,
   assemblyExtents,
   CAD_GEOMETRY_REV,
   exportFaceSegmentsForSetup,
   getCachedAssembly,
   previewSegmentsForSetup,
+  STATOR_OUTER_OVERHANG_MM,
   STL_FORM_ERROR_MM,
 } from "../cad/assembly";
 import { meshFromGeom3 } from "../cad/jscadToThree";
@@ -35,6 +38,8 @@ const DEFAULT_VISIBLE: Record<PartKey, boolean> = {
 
 const PART_VISIBILITY_KEY = "fv0-cad-parts-visible";
 const SECTION_YZ_KEY = "fv0-cad-section-yz";
+const SECTION_XZ_KEY = "fv0-cad-section-xz";
+const SECTION_XZ_Y_KEY = "fv0-cad-section-xz-y";
 const CAMERA_KEY = "fv0-cad-camera";
 
 type CameraState = {
@@ -64,6 +69,32 @@ function readStoredSectionYz(): boolean {
   } catch {
     return false;
   }
+}
+
+function readStoredSectionXz(): boolean {
+  try {
+    return localStorage.getItem(SECTION_XZ_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function readStoredSectionXzY(): number {
+  try {
+    const value = Number(localStorage.getItem(SECTION_XZ_Y_KEY));
+    return Number.isFinite(value) ? value : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Model-Y span of the solids, with a little room past each end (mm). */
+function sectionXzRangeMm(outerMm: number): { min: number; max: number } {
+  const rim = outerMm / 2 + STATOR_OUTER_OVERHANG_MM;
+  return {
+    min: -rim - ADAPTOR_TAPER_MM - ADAPTOR_MOUTH_STRAIGHT_MM - 5,
+    max: rim + 5,
+  };
 }
 
 function isVec3Tuple(value: unknown): value is [number, number, number] {
@@ -156,8 +187,22 @@ function applyCameraState(
  */
 const SECTION_YZ_PLANE = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0);
 
-function applySectionClipping(root: THREE.Object3D, enabled: boolean): void {
-  const planes = enabled ? [SECTION_YZ_PLANE] : [];
+/**
+ * Model XZ plane is y = constant. Model Y becomes Three.js Z, so the plane is
+ * Three z = yMm. The kept half is model y ≥ yMm (Three z ≥ yMm).
+ */
+const SECTION_XZ_PLANE = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+
+type SectionClip = { yz: boolean; xz: boolean; yMm: number };
+
+function applySectionClipping(root: THREE.Object3D, clip: SectionClip): void {
+  const planes: THREE.Plane[] = [];
+  if (clip.yz) planes.push(SECTION_YZ_PLANE);
+  if (clip.xz) {
+    SECTION_XZ_PLANE.constant = -clip.yMm;
+    planes.push(SECTION_XZ_PLANE);
+  }
+  const enabled = planes.length > 0;
   root.traverse((child) => {
     const mesh = child as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -237,12 +282,16 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
   const [exportNote, setExportNote] = useState<string | null>(null);
   const [visible, setVisible] = useState<Record<PartKey, boolean>>(readStoredVisibility);
   const [sectionYz, setSectionYz] = useState(readStoredSectionYz);
+  const [sectionXz, setSectionXz] = useState(readStoredSectionXz);
+  const [sectionXzY, setSectionXzY] = useState(readStoredSectionXzY);
+  const xzRange = useMemo(() => sectionXzRangeMm(setup.outerMm), [setup.outerMm]);
+  const sectionXzYClamped = Math.min(xzRange.max, Math.max(xzRange.min, sectionXzY));
   const faceSegs = useMemo(() => exportFaceSegmentsForSetup(setup), [setup]);
   const bodySegs = useMemo(() => previewSegmentsForSetup(setup), [setup]);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
-  const sectionRef = useRef(sectionYz);
-  sectionRef.current = sectionYz;
+  const clipRef = useRef<SectionClip>({ yz: sectionYz, xz: sectionXz, yMm: sectionXzYClamped });
+  clipRef.current = { yz: sectionYz, xz: sectionXz, yMm: sectionXzYClamped };
   const stale = pendingSig !== builtSig || builtRev !== CAD_GEOMETRY_REV;
 
   useEffect(() => {
@@ -256,14 +305,16 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
   useEffect(() => {
     try {
       localStorage.setItem(SECTION_YZ_KEY, sectionYz ? "1" : "0");
+      localStorage.setItem(SECTION_XZ_KEY, sectionXz ? "1" : "0");
+      localStorage.setItem(SECTION_XZ_Y_KEY, String(sectionXzYClamped));
     } catch {
       /* ignore */
     }
     const live = view.current;
     if (!live) return;
-    live.renderer.localClippingEnabled = sectionYz;
-    applySectionClipping(live.content, sectionYz);
-  }, [sectionYz]);
+    live.renderer.localClippingEnabled = sectionYz || sectionXz;
+    applySectionClipping(live.content, { yz: sectionYz, xz: sectionXz, yMm: sectionXzYClamped });
+  }, [sectionYz, sectionXz, sectionXzYClamped]);
 
   useEffect(() => {
     const element = host.current;
@@ -274,7 +325,7 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.05, 1_000_000);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.localClippingEnabled = sectionRef.current;
+    renderer.localClippingEnabled = clipRef.current.yz || clipRef.current.xz;
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
     element.appendChild(renderer.domElement);
@@ -386,8 +437,8 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
         if (cancel) return;
       }
-      live.renderer.localClippingEnabled = sectionRef.current;
-      applySectionClipping(live.content, sectionRef.current);
+      live.renderer.localClippingEnabled = clipRef.current.yz || clipRef.current.xz;
+      applySectionClipping(live.content, clipRef.current);
 
       live.sun.position.copy(ISO_DIR).multiplyScalar(rOuter * 3);
       const firstFrame = !live.framed;
@@ -571,6 +622,31 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
           className="mb-0"
           title="Clip on the model YZ plane to look inside"
         />
+        <div className="d-flex align-items-center gap-2">
+          <Form.Check
+            type="switch"
+            id="cad-section-xz"
+            label="Section XZ"
+            checked={sectionXz}
+            onChange={() => setSectionXz((value) => !value)}
+            className="mb-0"
+            title="Clip on a model XZ plane. The slider moves that plane along Y and keeps the +Y side."
+          />
+          <Form.Range
+            id="cad-section-xz-y"
+            style={{ width: 160 }}
+            min={xzRange.min}
+            max={xzRange.max}
+            step={0.5}
+            value={sectionXzYClamped}
+            disabled={!sectionXz}
+            aria-label="Section XZ position along Y, in millimetres"
+            onChange={(event) => setSectionXzY(Number(event.target.value))}
+          />
+          <span className="small text-secondary" style={{ minWidth: "4.5rem" }}>
+            {sectionXzYClamped.toFixed(1)} mm
+          </span>
+        </div>
       </div>
       <div ref={host} style={{ height: 680, borderRadius: 8, overflow: "hidden" }} />
     </div>
