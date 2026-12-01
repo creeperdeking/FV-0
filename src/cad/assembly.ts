@@ -52,11 +52,17 @@ export const STATOR_TORUS_INDENT_MM = STATOR_WALL_DEPTH_MM - STATOR_ABOVE_TORUS_
 /** Distributor torus: internal bore diameter (mm). */
 export const DISTRIBUTOR_BORE_MM = 10;
 
-/** Distributor torus: wall thickness around the bore (mm). */
+/** Distributor torus: wall thickness around the bore (mm). The inlet uses the same wall. */
 export const DISTRIBUTOR_WALL_MM = 1;
 
+/**
+ * Inlet bore (mm). Larger than the torus bore. The enlarged hole stops outside
+ * the torus and the joint continues at `DISTRIBUTOR_BORE_MM`, so the wall stays closed.
+ */
+export const DISTRIBUTOR_INLET_BORE_MM = 12;
+
 /** Bump when solid-building logic changes so the viewer can force a rebuild after HMR. */
-export const CAD_GEOMETRY_REV = 46;
+export const CAD_GEOMETRY_REV = 47;
 
 /** Target polygonal form error for print STL export (mm). */
 export const STL_FORM_ERROR_MM = 0.01;
@@ -847,19 +853,27 @@ async function buildFusedStator(args: {
   const yCrest = -(majorR + tubeOuterR);
   const yFree = yCrest - inletLen;
   const ySolidStop = yCenter + 0.2;
-  const inletShell = aimedCylinder(
-    tubeOuterR,
-    ySolidStop - yFree,
-    [0, (yFree + ySolidStop) / 2, zTubeCenter],
-    inletDir,
-    tubeSegs,
-  );
-  body = booleans.union(body, booleans.subtract(inletShell, boreCut));
+  const inletBoreR = Math.max(DISTRIBUTOR_INLET_BORE_MM / 2, boreR);
+  const inletOuterR = inletBoreR + DISTRIBUTOR_WALL_MM;
+  // Large pipe overlaps the torus cap (a real volume, not a tangent). A neck at the
+  // torus OD continues through the ring the way the original stub did.
+  const yOverlap = yCrest + 0.4;
+  const yNeckFrom = yCrest - 0.2;
+  const atInlet = (y: number): [number, number, number] => [0, y, zTubeCenter];
+  const inletShell = aimedCylinder(inletOuterR, yOverlap - yFree, atInlet((yFree + yOverlap) / 2), inletDir, tubeSegs);
+  const neckShell = aimedCylinder(tubeOuterR, ySolidStop - yNeckFrom, atInlet((yNeckFrom + ySolidStop) / 2), inletDir, tubeSegs);
+  body = booleans.union(body, booleans.subtract(booleans.union(inletShell, neckShell), boreCut));
+  // Enlarged bore stays outside the torus. The torus-sized bore overlaps it and runs into the ring.
+  const yLargeBoreStop = yCrest - 0.25;
+  const yLargeBoreFree = yFree - 0.5;
   const yBoreStop = yCenter + Math.min(0.8, boreR * 0.3);
-  const yBoreFree = yFree - 0.5;
+  const yBoreFree = yLargeBoreStop - 0.35;
   body = booleans.subtract(
     body,
-    aimedCylinder(boreR, yBoreStop - yBoreFree, [0, (yBoreFree + yBoreStop) / 2, zTubeCenter], inletDir, tubeSegs),
+    booleans.union(
+      aimedCylinder(inletBoreR, yLargeBoreStop - yLargeBoreFree, atInlet((yLargeBoreFree + yLargeBoreStop) / 2), inletDir, tubeSegs),
+      aimedCylinder(boreR, yBoreStop - yBoreFree, atInlet((yBoreFree + yBoreStop) / 2), inletDir, tubeSegs),
+    ),
   );
   await yieldToUi();
 
