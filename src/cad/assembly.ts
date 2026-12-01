@@ -122,7 +122,7 @@ export type { DistributorConeLayout };
  * A parameter edit rebuilds only the pieces that read that parameter.
  */
 export const PART_REV = {
-  disk: 1,
+  disk: 2,
   stator: 2,
   adaptor: 7,
   bleedPlug: 5,

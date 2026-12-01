@@ -281,6 +281,41 @@ export function assembleShell(profile: Pt2[], thickness: number, side: "above" |
   return pieces.length === 1 ? pieces[0]! : booleans.union(...pieces);
 }
 
+/**
+ * Upper surface of the rotor, matching the section drawing.
+ * Over the pocket it sits `abovePocketMm` above the pocket face. Each lip is
+ * flat at the height where that pocket surface arrives, so the two meet with
+ * no step. The flying face underneath stays stepped.
+ * Raised, if needed, so the skin never crosses the face.
+ */
+export function rotorRoofFn(setup: Setup, lipClearanceMm: number, abovePocketMm: number): (r: number) => number {
+  const rInner = setup.innerMm / 2;
+  const alpha = (setup.angleDeg * Math.PI) / 180;
+  const breaks = lipBreaksMm(setup);
+  const raw = (r: number): number => {
+    if (!breaks) return coneZ(r, rInner, alpha) + lipClearanceMm + abovePocketMm;
+    const recess = recessDepthM(setup) * 1e3;
+    const zPocket = (rr: number) => coneZ(rr, rInner, alpha) + lipClearanceMm + recess;
+    if (r <= breaks.rRI) return zPocket(breaks.rRI) + abovePocketMm;
+    if (r >= breaks.rRO) return zPocket(breaks.rRO) + abovePocketMm;
+    return zPocket(r) + abovePocketMm;
+  };
+  const profile = rotorFaceProfile(setup, lipClearanceMm);
+  let lift = 0;
+  for (const [r, z] of profile) lift = Math.max(lift, z + abovePocketMm - raw(r));
+  return (r: number) => raw(r) + lift;
+}
+
+/** Bottom follows `slice`; the top is `roofZ(r)`, so a face step does not print through. */
+export function bandOnRoof(slice: Pt2[], roofZ: (r: number) => number): Pt2[] {
+  const top = [...slice].reverse().map(([r]) => [r, roofZ(r)] as Pt2);
+  return dedupePts([...slice, ...top]);
+}
+
+export function revolveOnRoof(slice: Pt2[], roofZ: (r: number) => number, segments: number): Geom3 {
+  return revolve(primitives.polygon({ points: bandOnRoof(slice, roofZ) }), segments);
+}
+
 /** Closed band from `z0(face)` up to `z1(face)`, for a rib section or a revolved wall. */
 export function bandPoints(slice: Pt2[], z0: (z: number) => number, z1: (z: number) => number): Pt2[] {
   const bottom = slice.map(([r, z]) => [r, z0(z)] as Pt2);

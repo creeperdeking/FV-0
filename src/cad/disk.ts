@@ -6,7 +6,7 @@ import { booleans, extrusions, primitives, transforms } from "@jscad/modeling";
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
 import type { Setup } from "../physics";
 import { DISK_SKIN_MM, FACE_SKIN_MM, OUTER_RIM_INSET_MM, WASHER_FIT_CLEARANCE_MM } from "./dimensions";
-import { assembleShell, bandPoints, revolveWall, rotorFaceProfile, sliceProfile, yieldToUi } from "./shape";
+import { bandOnRoof, revolveOnRoof, rotorFaceProfile, rotorRoofFn, sliceProfile, yieldToUi } from "./shape";
 
 /**
  * How many radial walls fit so a washer of diameter `washerMm` sits between two ribs
@@ -50,13 +50,17 @@ export async function buildDisk(
   const rOuter = setup.outerMm / 2;
   const wallH = Math.max(setup.thicknessMm, skin * 2);
   const face = rotorFaceProfile(setup, gapMm);
+  // Pocket skin stays FACE_SKIN thick. Lip roofs rise to meet it, so the top
+  // is one surface. Ribs and the rim use the same roof at the wall height.
+  const floorRoof = rotorRoofFn(setup, gapMm, FACE_SKIN_MM);
+  const wallRoof = rotorRoofFn(setup, gapMm, wallH);
 
   // Flying-face floor at `faceSegments`; ribs/rim stay at preview `bodySegments`.
-  const floor = assembleShell(face, FACE_SKIN_MM, "above", faceSegments);
+  const floor = revolveOnRoof(face, floorRoof, faceSegments);
 
-  // Outer rim wall, inset from the floor OD. Height follows the local face.
+  // Outer rim wall, inset from the floor OD.
   const rRim = Math.max(rInner + 3 * skin, rOuter - OUTER_RIM_INSET_MM);
-  const outerRim = revolveWall(sliceProfile(face, rRim - skin, rRim), (z) => z, (z) => z + wallH, bodySegments);
+  const outerRim = revolveOnRoof(sliceProfile(face, rRim - skin, rRim), wallRoof, bodySegments);
 
   // Washer pocket: centered on the mid-land. Circumferential wall at the washer ID
   // keeps the stack from sliding inward down the cone; the inner hole edge stays open.
@@ -64,12 +68,7 @@ export async function buildDisk(
   const washerD = Math.max(washerMm, skin * 2);
   const rMid = 0.5 * (rInner + rOuter);
   const rWasherIn = Math.max(rInner + skin, rMid - washerD / 2 - fit);
-  const retainer = revolveWall(
-    sliceProfile(face, rWasherIn - skin, rWasherIn),
-    (z) => z,
-    (z) => z + wallH,
-    bodySegments,
-  );
+  const retainer = revolveOnRoof(sliceProfile(face, rWasherIn - skin, rWasherIn), wallRoof, bodySegments);
 
   let disk = booleans.union(floor, outerRim, retainer);
   await yieldToUi();
@@ -79,7 +78,7 @@ export async function buildDisk(
     const theta = (i / ribCount) * Math.PI * 2;
     // Sketch in XY with Y = height, extrude thickness in Z, then tip up so height becomes Z
     // and thickness becomes Y — a true radial vertical wall before rotateZ.
-    const web = primitives.polygon({ points: bandPoints(face, (z) => z, (z) => z + wallH) });
+    const web = primitives.polygon({ points: bandOnRoof(face, wallRoof) });
     const slab = extrusions.extrudeLinear({ height: skin }, web);
     const upright = transforms.rotateX(Math.PI / 2, slab);
     const centered = transforms.translate([0, skin / 2, 0], upright);
