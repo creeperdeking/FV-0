@@ -1,7 +1,7 @@
 /**
  * Eccentric adaptor that slips into the distributor inlet.
- * Both ends are tangent to the same top plane, so that side is straight
- * and the piece can lie on it. The flare grows downward, clear of the plate.
+ * Both ends are tangent to the same bottom plane, so that side is straight
+ * and the piece can lie on it. The flare grows upward, outside the plate.
  */
 import { booleans, hulls } from "@jscad/modeling";
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
@@ -22,8 +22,8 @@ function adaptorSpigotLenMm(socketMm: number): number {
 /**
  * Separate adaptor. A round spigot slips into the inlet. Beyond the rim an
  * eccentric taper opens to `ADAPTOR_MOUTH_ID_MM`. Both cylinders are tangent
- * to the same top plane (+Z, toward the stator), so that side is straight and
- * the piece can lie on it. The flare grows downward, clear of the plate.
+ * to the same bottom plane (−Z), so that side is straight and the piece can
+ * lie on it. The flare grows upward, outside the plate.
  */
 export function buildAdaptor(setup: Setup, segments: number): Geom3 {
   const socket = inletSocket(setup);
@@ -33,7 +33,7 @@ export function buildAdaptor(setup: Setup, segments: number): Geom3 {
   const largeBoreR = ADAPTOR_MOUTH_ID_MM / 2;
   const largeOuterR = largeBoreR + wall;
   const z = socket.z;
-  const zLarge = z - (largeOuterR - fitR);
+  const zLarge = z + (largeOuterR - fitR);
   const segs = Math.max(48, segments);
   const dir: [number, number, number] = [0, -1, 0];
   const yMouth = socket.yMouth;
