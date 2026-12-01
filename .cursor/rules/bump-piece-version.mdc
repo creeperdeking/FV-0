@@ -12,6 +12,7 @@ When an edit changes a piece's solid — its builder, a boolean, or a constant t
 | Piece | Where a solid change usually lives |
 | --- | --- |
 | `disk` | `src/cad/disk.ts` |
+| `diskWeigh` | `src/cad/diskWeigh.ts` |
 | `stator` | `src/cad/stator.ts` |
 | `adaptor` | `src/cad/adaptor.ts` |
 | `bleedPlug`, `bleedCap` | `src/cad/bleed.ts` — bump each one whose solid changed |

@@ -24,11 +24,12 @@ import { meshFromGeom3 } from "../cad/jscadToThree";
 import { exportPartStl, type StlPart } from "../cad/stlExport";
 import type { Setup } from "../physics";
 
-const PART_KEYS = ["disk", "stator", "adaptor", "bleedPlug", "bleedCap"] as const;
+const PART_KEYS = ["disk", "diskWeigh", "stator", "adaptor", "bleedPlug", "bleedCap"] as const;
 type PartKey = (typeof PART_KEYS)[number];
 
 const PART_LABELS: Record<PartKey, string> = {
   disk: "Disk",
+  diskWeigh: "Disk weight",
   stator: "Stator + distributor",
   adaptor: "Adaptor",
   bleedPlug: "Bleed plug",
@@ -37,6 +38,7 @@ const PART_LABELS: Record<PartKey, string> = {
 
 const DEFAULT_VISIBLE: Record<PartKey, boolean> = {
   disk: true,
+  diskWeigh: true,
   stator: true,
   adaptor: true,
   bleedPlug: true,
@@ -468,6 +470,7 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
       const parts: { key: PartKey; solid: typeof solids.disk; color: number; roughness: number }[] = [
         { key: "stator", solid: solids.stator, color: 0x5f6f82, roughness: 0.55 },
         { key: "disk", solid: solids.disk, color: 0xd4a24c, roughness: 0.62 },
+        { key: "diskWeigh", solid: solids.diskWeigh, color: 0x3e4c59, roughness: 0.55 },
         { key: "adaptor", solid: solids.adaptor, color: 0x4f7d6d, roughness: 0.5 },
         { key: "bleedPlug", solid: solids.bleedPlug, color: 0xd08a3a, roughness: 0.45 },
         { key: "bleedCap", solid: solids.bleedCap, color: 0xdec27a, roughness: 0.45 },
@@ -612,6 +615,15 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
           title={`Contact floor at ${faceSegs} seg (≤${STL_FORM_ERROR_MM * 1e3} µm); ribs/rim at ${bodySegs} seg`}
         >
           {exporting === "disk" ? "Exporting disk…" : "Download disk STL"}
+        </Button>
+        <Button
+          variant="outline-dark"
+          size="sm"
+          onClick={() => void downloadStl("diskWeigh")}
+          disabled={building || !!exporting}
+          title="Resin ring with a leg in each washer bay. Drops onto the disk from above."
+        >
+          {exporting === "diskWeigh" ? "Exporting weight…" : "Download disk weight STL"}
         </Button>
         <Button
           variant="outline-dark"

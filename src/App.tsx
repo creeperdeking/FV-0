@@ -30,9 +30,12 @@ import {
   INLET_RELEASE_MM,
   distributorConeAngleDeg,
   distributorInletLenMm,
+  DISK_WEIGH_TARGET_G_CM3,
+  diskWeighSpec,
   FACE_SKIN_MM,
   landDiametersMm,
   lipToLipRiseMm,
+  RESIN_DENSITY_G_CM3,
   STATOR_ABOVE_TORUS_MM,
   STATOR_OVERHANG_MM,
   STATOR_RIB_BITE_MM,
@@ -430,6 +433,13 @@ const Explorer: React.FC = () => {
   const names = [...BUILT_IN_NAMES, ...Object.keys(saved).filter((item) => !BUILT_IN_NAMES.includes(item)).sort()];
   const gapUm = setup.gapUm;
   const drawnGap = Math.max(gapUm * 1e-3, 0.04 * setup.outerMm);
+  const weigh = (() => {
+    try {
+      return diskWeighSpec(setup, setup.washerMm);
+    } catch {
+      return null;
+    }
+  })();
 
   const save = () => {
     const target = name.trim() || choice;
@@ -641,6 +651,9 @@ const Explorer: React.FC = () => {
               </div>
               <p className="small text-secondary mt-2 mb-0">
                 Lean disk with {FACE_SKIN_MM.toFixed(0)} mm flying faces and 1 mm ribs and rims, outer rim wall inset 1 cm from the OD, open inner hole (no inner rim), {washerBayCount(setup, setup.washerMm)} radial walls sized so {(setup.washerMm / 10).toFixed(1)} cm washers fit between two ribs and the retainer ring.
+                {weigh
+                  ? ` A disk weight drops in from above: a ${weigh.heightMm.toFixed(1)} mm ring of the same inner and outer diameter, with one leg in each of the ${weigh.legCount} washer bays. At ${RESIN_DENSITY_G_CM3.toFixed(3)} g/cm³ the printed disk (${weigh.diskG.toFixed(0)} g) plus this ring (${weigh.weighG.toFixed(0)} g) matches a solid annulus at ${DISK_WEIGH_TARGET_G_CM3.toFixed(1)} g/cm³ (${weigh.targetG.toFixed(0)} g).`
+                  : ""}
                 Cone angle and wall height are true: the disk walls rise {setup.thicknessMm.toFixed(2)} mm above the local flying face. The stator and distributor are one fused print: a {STATOR_SKIN_MM.toFixed(0)} mm plate with {STATOR_WALL_DEPTH_MM.toFixed(0)} mm underside ribs ({statorRibCount(setup.nOrifices)}, midway between every two orifices) that meet the hollow torus ({STATOR_ABOVE_TORUS_MM.toFixed(0)} mm below the plate) and stop {STATOR_RIB_BITE_MM.toFixed(1)} mm into the tube wall. Continuous orifice cones at {distributorConeAngleDeg(setup.orificeMm).toFixed(1)}° open flush on the flying face; {(distributorInletLenMm(setup) / 10).toFixed(1)} cm −Y inlet is Ø{DISTRIBUTOR_INLET_BORE_MM.toFixed(0)} mm, steps down to the Ø{DISTRIBUTOR_BORE_MM.toFixed(0)} mm torus and runs straight for {(INLET_NECK_MM / 10).toFixed(1)} cm, then widens over {(INLET_FLARE_MM / 10).toFixed(0)} cm to {(INLET_FLARE_WIDTH_MM / 10).toFixed(0)} cm across the ring, staying the height of the torus tube; the end runs {((INLET_EXTENSION_MM + INLET_NECK_MM + INLET_FLARE_MM) / 10).toFixed(1)} cm past the stator rim. Over the last {INLET_RELEASE_MM.toFixed(0)} mm the socket opens away from the adaptor at {INLET_RELEASE_DEG.toFixed(0)}°. Radial fins under the torus stand on a {DISTRIBUTOR_SOLE_MM.toFixed(1)} mm ring, and that ring and the adaptor feet share a plane {SUPPORT_DROP_MM.toFixed(0)} mm below the inlet underside. A separate adaptor slips into that inlet, runs straight for {(ADAPTOR_STUB_MM / 10).toFixed(1)} cm past the rim, and tapers, over {(ADAPTOR_TAPER_MM / 10).toFixed(0)} cm, to Ø{ADAPTOR_BODY_ID_MM} mm inside, then runs straight for {(ADAPTOR_BODY_STRAIGHT_MM / 10).toFixed(0)} cm. A {(ADAPTOR_NECK_MM / 10).toFixed(1)} cm neck opens that to Ø{ADAPTOR_MOUTH_ID_MM} mm, which runs straight for {(ADAPTOR_MOUTH_STRAIGHT_MM / 10).toFixed(0)} cm. Over the last {ADAPTOR_MOUTH_RELEASE_MM.toFixed(0)} mm that mouth opens outward at {ADAPTOR_MOUTH_RELEASE_DEG.toFixed(0)}°. The axes are offset so the bottom side stays straight and the piece can lie flat; the flare grows upward. Fins on both sides of the lower half follow the tube down to a shared plate on the distributor's underside, spaced along the tube outside the inlet. A boss on the Ø{ADAPTOR_BODY_ID_MM} mm run holds a cone plug under a bayonet cap. An M3×{BLEED_SCREW_LENGTH_MM} screw through the cap threads into a nut in the plug and lifts it up to {BLEED_LIFT_MM.toFixed(0)} mm, bleeding the bore through a Ø{BLEED_THROAT_MM.toFixed(1)} mm throat; clockwise from above opens the bleed.
                 Stator outer rim is flush with the disk. Inner hole overhang {STATOR_OVERHANG_MM.toFixed(1)} mm: disk Ø{landDiametersMm(setup).diskOuterMm.toFixed(1)} / hole Ø{landDiametersMm(setup).diskInnerMm.toFixed(1)} mm → stator Ø{landDiametersMm(setup).statorOuterMm.toFixed(1)} / hole Ø{landDiametersMm(setup).statorInnerMm.toFixed(1)} mm.
                 Horizontal lips meet a conical pocket that is low at the hole and rises {((lipToLipRiseMm(setup) ?? state.coneRiseM * 1e3)).toFixed(1)} mm toward the outer lip. Each hole is {setup.orificeMm.toFixed(3)} mm diameter, on the midpoint circle under the disk.

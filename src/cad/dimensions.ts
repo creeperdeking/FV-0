@@ -7,6 +7,24 @@ export const FACE_SKIN_MM = 2;
 /** Extra clearance around each washer so it drops into the bay (mm). */
 export const WASHER_FIT_CLEARANCE_MM = 0.3;
 
+/**
+ * Cured density of the ELEGOO standard 405 nm resin (g/cm³).
+ * Product sheet solid density; the January 2024 SDS lists the liquid at 1.05.
+ */
+export const RESIN_DENSITY_G_CM3 = 1.195;
+
+/** Solid-annulus density the disk weight is sized to match (g/cm³). */
+export const DISK_WEIGH_TARGET_G_CM3 = 1.8;
+
+/** Gap between a weight leg and the bay walls, radially and sideways (mm). */
+export const WEIGH_LEG_CLEAR_MM = 0.5;
+
+/** Gap between a weight leg and the disk floor (mm). */
+export const WEIGH_FLOOR_CLEAR_MM = 0.4;
+
+/** Gap between the weight ring and the tops of the disk walls (mm). */
+export const WEIGH_SEAT_MM = 0.2;
+
 /** Outer rim wall inset from the floor OD (mm). */
 export const OUTER_RIM_INSET_MM = 10;
 

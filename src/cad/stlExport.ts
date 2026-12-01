@@ -6,13 +6,14 @@ import {
   buildBleedCapForExport,
   buildBleedPlugForExport,
   buildDiskForExport,
+  buildDiskWeighForExport,
   buildStatorForExport,
   exportFaceSegmentsForSetup,
   previewSegmentsForSetup,
   STL_FORM_ERROR_MM,
 } from "./assembly";
 
-export type StlPart = "disk" | "stator" | "adaptor" | "bleedPlug" | "bleedCap";
+export type StlPart = "disk" | "diskWeigh" | "stator" | "adaptor" | "bleedPlug" | "bleedCap";
 
 function downloadBlob(filename: string, data: BlobPart, mime: string): void {
   const blob = new Blob([data], { type: mime });
@@ -73,7 +74,9 @@ export async function exportPartStl(
   const solid =
     part === "disk"
       ? await buildDiskForExport(exportArgs)
-      : part === "stator"
+      : part === "diskWeigh"
+        ? await buildDiskWeighForExport(exportArgs)
+        : part === "stator"
         ? await buildStatorForExport(exportArgs)
         : part === "adaptor"
           ? buildAdaptorForExport(exportArgs)
@@ -87,7 +90,9 @@ export async function exportPartStl(
   const name =
     part === "disk"
       ? "fv0-disk"
-      : part === "stator"
+      : part === "diskWeigh"
+        ? "fv0-disk-weigh"
+        : part === "stator"
         ? "fv0-stator-distributor"
         : part === "adaptor"
           ? "fv0-adaptor"

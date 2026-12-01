@@ -8,6 +8,37 @@ import type { Setup } from "../physics";
 import { DISK_SKIN_MM, FACE_SKIN_MM, OUTER_RIM_INSET_MM, WASHER_FIT_CLEARANCE_MM } from "./dimensions";
 import { bandOnRoof, revolveOnRoof, rotorFaceProfile, rotorRoofFn, sliceProfile, yieldToUi } from "./shape";
 
+/** Radii and rib count shared by the disk and the drop-in weight. */
+export function diskLayout(setup: Setup, washerMm: number): {
+  skin: number;
+  rInner: number;
+  rOuter: number;
+  wallH: number;
+  washerD: number;
+  rRim: number;
+  rWasherIn: number;
+  ribCount: number;
+} {
+  const skin = DISK_SKIN_MM;
+  const rInner = setup.innerMm / 2;
+  const rOuter = setup.outerMm / 2;
+  const wallH = Math.max(setup.thicknessMm, skin * 2);
+  const washerD = Math.max(washerMm, skin * 2);
+  const rMid = 0.5 * (rInner + rOuter);
+  const rRim = Math.max(rInner + 3 * skin, rOuter - OUTER_RIM_INSET_MM);
+  const rWasherIn = Math.max(rInner + skin, rMid - washerD / 2 - WASHER_FIT_CLEARANCE_MM);
+  return {
+    skin,
+    rInner,
+    rOuter,
+    wallH,
+    washerD,
+    rRim,
+    rWasherIn,
+    ribCount: washerBayCount(setup, washerD),
+  };
+}
+
 /**
  * How many radial walls fit so a washer of diameter `washerMm` sits between two ribs
  * and against the mid-land circumferential retainer (inner stop — cone slopes down inward).
@@ -45,10 +76,7 @@ export async function buildDisk(
   bodySegments: number,
   faceSegments = bodySegments,
 ): Promise<Geom3> {
-  const skin = DISK_SKIN_MM;
-  const rInner = setup.innerMm / 2;
-  const rOuter = setup.outerMm / 2;
-  const wallH = Math.max(setup.thicknessMm, skin * 2);
+  const { skin, wallH, rRim, rWasherIn, ribCount } = diskLayout(setup, washerMm);
   const face = rotorFaceProfile(setup, gapMm);
   // Pocket skin stays FACE_SKIN thick. Lip roofs rise to meet it, so the top
   // is one surface. Ribs and the rim use the same roof at the wall height.
@@ -59,21 +87,15 @@ export async function buildDisk(
   const floor = revolveOnRoof(face, floorRoof, faceSegments);
 
   // Outer rim wall, inset from the floor OD.
-  const rRim = Math.max(rInner + 3 * skin, rOuter - OUTER_RIM_INSET_MM);
   const outerRim = revolveOnRoof(sliceProfile(face, rRim - skin, rRim), wallRoof, bodySegments);
 
   // Washer pocket: centered on the mid-land. Circumferential wall at the washer ID
   // keeps the stack from sliding inward down the cone; the inner hole edge stays open.
-  const fit = WASHER_FIT_CLEARANCE_MM;
-  const washerD = Math.max(washerMm, skin * 2);
-  const rMid = 0.5 * (rInner + rOuter);
-  const rWasherIn = Math.max(rInner + skin, rMid - washerD / 2 - fit);
   const retainer = revolveOnRoof(sliceProfile(face, rWasherIn - skin, rWasherIn), wallRoof, bodySegments);
 
   let disk = booleans.union(floor, outerRim, retainer);
   await yieldToUi();
 
-  const ribCount = washerBayCount(setup, washerD);
   for (let i = 0; i < ribCount; i += 1) {
     const theta = (i / ribCount) * Math.PI * 2;
     // Sketch in XY with Y = height, extrude thickness in Z, then tip up so height becomes Z

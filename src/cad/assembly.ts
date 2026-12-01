@@ -2,8 +2,8 @@
  * Parametric FV-0 assembly in JSCAD (@jscad/modeling).
  * Solids are Z-up; convert with jscadToThree for the viewer.
  *
- * Each piece is built in its own module: `disk.ts`, `stator.ts` (plate and
- * distributor), `adaptor.ts`, and the bleed plug and cap in `bleed.ts`.
+ * Each piece is built in its own module: `disk.ts`, `diskWeigh.ts`, `stator.ts`
+ * (plate and distributor), `adaptor.ts`, and the bleed plug and cap in `bleed.ts`.
  * Shared flying-face geometry lives in `shape.ts`.
  */
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
@@ -11,6 +11,7 @@ import type { Setup } from "../physics";
 import { buildAdaptor } from "./adaptor";
 import { buildBleedCap, buildBleedPlug } from "./bleed";
 import { buildDisk, washerBayCount } from "./disk";
+import { buildDiskWeigh, diskWeighSpec } from "./diskWeigh";
 import { loadCachedSolid } from "./geometryCache";
 import {
   ADAPTOR_BODY_ID_MM,
@@ -29,6 +30,7 @@ import {
   BLEED_SCREW_LENGTH_MM,
   BLEED_THROAT_MM,
   DISK_SKIN_MM,
+  DISK_WEIGH_TARGET_G_CM3,
   DISTRIBUTOR_BORE_MM,
   DISTRIBUTOR_INLET_BORE_MM,
   DISTRIBUTOR_SOLE_MM,
@@ -41,6 +43,7 @@ import {
   INLET_RELEASE_DEG,
   INLET_RELEASE_MM,
   OUTER_RIM_INSET_MM,
+  RESIN_DENSITY_G_CM3,
   STATOR_ABOVE_TORUS_MM,
   STATOR_OUTER_OVERHANG_MM,
   STATOR_OVERHANG_MM,
@@ -82,6 +85,7 @@ export {
   BLEED_SCREW_LENGTH_MM,
   BLEED_THROAT_MM,
   DISK_SKIN_MM,
+  DISK_WEIGH_TARGET_G_CM3,
   DISTRIBUTOR_BORE_MM,
   DISTRIBUTOR_INLET_BORE_MM,
   DISTRIBUTOR_SOLE_MM,
@@ -94,6 +98,7 @@ export {
   INLET_RELEASE_DEG,
   INLET_RELEASE_MM,
   OUTER_RIM_INSET_MM,
+  RESIN_DENSITY_G_CM3,
   STATOR_ABOVE_TORUS_MM,
   STATOR_OUTER_OVERHANG_MM,
   STATOR_OVERHANG_MM,
@@ -104,6 +109,7 @@ export {
   WASHER_FIT_CLEARANCE_MM,
 };
 export { lipToLipRiseMm, washerBayCount };
+export { diskWeighSpec };
 export {
   distributorConeAngleDeg,
   distributorConeLayout,
@@ -123,6 +129,7 @@ export type { DistributorConeLayout };
  */
 export const PART_REV = {
   disk: 2,
+  diskWeigh: 1,
   stator: 2,
   adaptor: 7,
   bleedPlug: 5,
@@ -132,7 +139,7 @@ export const PART_REV = {
 export type AssemblyPart = keyof typeof PART_REV;
 
 /** Joined piece versions. The viewer reloads when any piece version changes. */
-export const CAD_GEOMETRY_REV = `${PART_REV.disk}.${PART_REV.stator}.${PART_REV.adaptor}.${PART_REV.bleedPlug}.${PART_REV.bleedCap}`;
+export const CAD_GEOMETRY_REV = `${PART_REV.disk}.${PART_REV.diskWeigh}.${PART_REV.stator}.${PART_REV.adaptor}.${PART_REV.bleedPlug}.${PART_REV.bleedCap}`;
 
 /** Setup fields the hovering disk actually reads. Other setup edits leave it cached. */
 const DISK_SETUP = [
@@ -225,6 +232,8 @@ export function landDiametersMm(setup: Setup): {
 
 export type AssemblySolids = {
   disk: Geom3;
+  /** Resin ring with a leg in each washer bay. Drops onto the disk from above. */
+  diskWeigh: Geom3;
   /** Fused stator plate, underside ribs, and distributor plenum. */
   stator: Geom3;
   /**
@@ -276,6 +285,13 @@ export async function buildAssembly(params: AssemblyParams): Promise<AssemblySol
   );
   if (disk.source === "built") await yieldToUi();
 
+  const diskWeigh = await cachedPart(
+    "diskWeigh",
+    { ...pickedSetup(setup, DISK_SETUP), gapMm: gap, washerMm, segments },
+    () => buildDiskWeigh(setup, gap, washerMm, segments),
+  );
+  if (diskWeigh.source === "built") await yieldToUi();
+
   const stator = await cachedPart(
     "stator",
     { ...pickedSetup(setup, STATOR_SETUP), orificeMm, washerMm, segments },
@@ -292,6 +308,7 @@ export async function buildAssembly(params: AssemblyParams): Promise<AssemblySol
 
   return {
     disk: disk.solid,
+    diskWeigh: diskWeigh.solid,
     stator: stator.solid,
     adaptor: adaptor.solid,
     bleedPlug: bleedPlug.solid,
@@ -306,6 +323,14 @@ export async function buildDiskForExport(
   const bodySegments = params.bodySegments ?? previewSegmentsForSetup(params.setup);
   const faceSegments = params.faceSegments ?? exportFaceSegmentsForSetup(params.setup);
   return buildDisk(params.setup, 0, params.washerMm, bodySegments, faceSegments);
+}
+
+/** STL disk weight. Gap 0 matches the printed disk. The ring is held to 0.05 mm of round. */
+export async function buildDiskWeighForExport(
+  params: Omit<AssemblyParams, "gapMm" | "segments"> & { bodySegments?: number },
+): Promise<Geom3> {
+  const bodySegments = params.bodySegments ?? segmentsForRadiusMm(params.setup.outerMm / 2, 0.05);
+  return buildDiskWeigh(params.setup, 0, params.washerMm, bodySegments);
 }
 
 /** STL stator: high-res contact plate only; ribs/torus/cones at preview resolution. */
