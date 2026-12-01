@@ -186,9 +186,9 @@ function applyCameraState(
 
 /**
  * Model (JSCAD) YZ plane is x = 0. After Z-up → Y-up conversion that becomes
- * Three.js x = 0 — a vertical cut through the inlet. The kept half is x ≥ 0.
+ * Three.js x = 0 — a vertical cut through the inlet. The kept half is x ≤ 0.
  */
-const SECTION_YZ_PLANE = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0);
+const SECTION_YZ_PLANE = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0);
 
 /**
  * Model XZ plane is y = constant. Model Y becomes Three.js Z, so the plane is
