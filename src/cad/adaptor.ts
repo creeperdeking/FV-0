@@ -10,6 +10,7 @@ import { attachBleed, adaptorMouthFrame } from "./bleed";
 import {
   ADAPTOR_FIN_BITE_MM,
   ADAPTOR_FIN_PITCH_MM,
+  ADAPTOR_FIN_PLATE_MM,
   ADAPTOR_FIN_REACH_MM,
   ADAPTOR_FIN_THICK_MM,
   ADAPTOR_SPIGOT_MM,
@@ -90,27 +91,25 @@ function adaptorOuterRadiusAt(y: number, yMouth: number, yBell: number, fitR: nu
   return fitR + t * (largeOuterR - fitR);
 }
 
+const FIN_CURVE_STEPS = 16;
+
 /**
- * One straight triangular plate. The vertical edge is the side of the tube,
- * bitten into the wall; the base lies on the ground and reaches outward.
+ * One fin. The inner edge is the tube wall, from the side down to the bottom,
+ * so there is no gap against the circumference. The outer edge is straight,
+ * from that side down to the ground, and the base lies on the ground.
  * Sign +1 is the +X side, −1 the −X side.
  */
 function sideFin(y: number, radius: number, zBottom: number, zGround: number, sign: 1 | -1): Geom3 {
-  const zSide = zBottom + radius;
-  const xWall = sign * (radius - ADAPTOR_FIN_BITE_MM);
-  const xOuter = sign * (radius + ADAPTOR_FIN_REACH_MM);
-  const points: [number, number][] =
-    sign > 0
-      ? [
-          [xWall, zGround],
-          [xOuter, zGround],
-          [xWall, zSide],
-        ]
-      : [
-          [xOuter, zGround],
-          [xWall, zGround],
-          [xWall, zSide],
-        ];
+  const zCenter = zBottom + radius;
+  const rPath = Math.max(radius - ADAPTOR_FIN_BITE_MM, radius * 0.5);
+  const points: [number, number][] = [];
+  for (let i = 0; i <= FIN_CURVE_STEPS; i += 1) {
+    const theta = (-Math.PI / 2) * (i / FIN_CURVE_STEPS);
+    points.push([sign * rPath * Math.cos(theta), zCenter + rPath * Math.sin(theta)]);
+  }
+  points.push([0, zGround]);
+  points.push([sign * (radius + ADAPTOR_FIN_REACH_MM), zGround]);
+  if (sign < 0) points.reverse();
   const slab = extrusions.extrudeLinear({ height: ADAPTOR_FIN_THICK_MM }, primitives.polygon({ points }));
   // Extrusion is along +Z. Rotate so that axis lies along Y and the polygon's Y becomes Z.
   const stood = transforms.rotateX(Math.PI / 2, slab);
@@ -118,8 +117,8 @@ function sideFin(y: number, radius: number, zBottom: number, zGround: number, si
 }
 
 /**
- * Fins on both sides of the lower half, spaced along the tube outside the inlet.
- * Every base ends on the distributor underside, so the adaptor meets the same ground.
+ * Fins on both sides of the lower half, spaced along the tube outside the inlet,
+ * plus the plate on the distributor underside that joins every base.
  */
 function adaptorFins(args: {
   yMouth: number;
@@ -137,12 +136,21 @@ function adaptorFins(args: {
   const span = y0 - y1;
   const gaps = Math.max(1, Math.round(span / ADAPTOR_FIN_PITCH_MM));
   const step = span / gaps;
-  const fins: Geom3[] = [];
+  const parts: Geom3[] = [];
+  const pads: Geom3[] = [];
   for (let i = 0; i <= gaps; i += 1) {
     const y = y0 - i * step;
     const radius = adaptorOuterRadiusAt(y, yMouth, yBell, fitR, largeOuterR);
-    fins.push(sideFin(y, radius, zBottom, zGround, 1));
-    fins.push(sideFin(y, radius, zBottom, zGround, -1));
+    parts.push(sideFin(y, radius, zBottom, zGround, 1));
+    parts.push(sideFin(y, radius, zBottom, zGround, -1));
+    pads.push(
+      primitives.cuboid({
+        size: [2 * (radius + ADAPTOR_FIN_REACH_MM), ADAPTOR_FIN_THICK_MM, ADAPTOR_FIN_PLATE_MM],
+        center: [0, y, zGround + ADAPTOR_FIN_PLATE_MM / 2],
+      }),
+    );
   }
-  return booleans.union(fins);
+  // Width grows monotonically toward the mouth end, so the hull is the plate between the fins.
+  parts.push(hulls.hull(pads));
+  return booleans.union(parts);
 }

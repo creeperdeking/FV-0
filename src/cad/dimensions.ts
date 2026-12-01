@@ -124,5 +124,12 @@ export const ADAPTOR_FIN_THICK_MM = 2;
  */
 export const ADAPTOR_FIN_REACH_MM = 8;
 
-/** How far the top corner bites into the tube wall (mm). Kept under `ADAPTOR_WALL_MM`. */
+/** How far the fin follows inside the tube wall (mm). Kept under `ADAPTOR_WALL_MM`. */
 export const ADAPTOR_FIN_BITE_MM = 0.6;
+
+/**
+ * Thickness of the plate that joins the fins (mm).
+ * It sits on the distributor underside and rises into the bottom skin,
+ * staying short of the bore.
+ */
+export const ADAPTOR_FIN_PLATE_MM = 1.6;
