@@ -284,35 +284,40 @@ function inletDisk(halfWidth: number, halfHeight: number, y: number, z: number, 
 }
 
 /**
- * Widening from the straight neck into the torus. At the ring crest the junction
- * is `INLET_FLARE_WIDTH_MM` across and still the tube height, so it meets the ring
- * instead of butting into it as a sharp tee.
+ * Widening from the straight neck into the torus. At the ring the junction is
+ * `INLET_FLARE_WIDTH_MM` across, and the top rises toward the stator plate, so
+ * the side profile opens instead of staying a straight tube into a sharp tee.
+ * The bottom stays on the tube bottom, above the ground plane.
  */
 function inletFlare(args: {
   yFlare: number;
   yCenter: number;
   tubeOuterR: number;
   boreR: number;
-  majorR: number;
   z: number;
+  /** Highest point of the joint, just under the stator plate. */
+  zTop: number;
   segments: number;
 }): { shell: Geom3; bore: Geom3 } {
-  const { yFlare, yCenter, tubeOuterR, boreR, majorR, z, segments } = args;
+  const { yFlare, yCenter, tubeOuterR, boreR, z, segments } = args;
   const yCrest = yCenter - tubeOuterR;
-  const span = yCenter - yFlare;
-  const fraction = span > 0 ? (yCrest - yFlare) / span : 1;
-  // Stay inside the torus tube at the centreline, with a little skin left.
-  const maxHalf = Math.sqrt(Math.max(0, tubeOuterR * (2 * majorR + tubeOuterR))) - 0.4;
-  const want = tubeOuterR + (INLET_FLARE_WIDTH_MM / 2 - tubeOuterR) / Math.max(fraction, 0.25);
-  const halfWide = Math.max(tubeOuterR, Math.min(want, Math.max(tubeOuterR, maxHalf)));
+  // Just inside the crest, so the wide end is the visible joint and still fuses into the ring.
+  const yJoin = yCrest + Math.min(2, tubeOuterR * 0.3);
+  const span = Math.max(yJoin - yFlare, 1);
+  const fraction = Math.min(1, Math.max(0.3, (yCrest - yFlare) / span));
+  const halfWide = tubeOuterR + (INLET_FLARE_WIDTH_MM / 2 - tubeOuterR) / fraction;
+  const zBottom = z - tubeOuterR;
+  const zTop = Math.max(z + tubeOuterR + 1, args.zTop);
+  const zMid = (zBottom + zTop) / 2;
+  const halfTall = (zTop - zBottom) / 2;
+  const wall = DISTRIBUTOR_WALL_MM;
   const shell = hulls.hull(
     inletDisk(tubeOuterR, tubeOuterR, yFlare, z, segments),
-    inletDisk(halfWide, tubeOuterR, yCenter, z, segments),
+    inletDisk(halfWide, halfTall, yJoin, zMid, segments),
   );
-  const boreHalf = Math.max(boreR, halfWide - DISTRIBUTOR_WALL_MM);
   const bore = hulls.hull(
     inletDisk(boreR, boreR, yFlare, z, segments),
-    inletDisk(boreHalf, boreR, yCenter, z, segments),
+    inletDisk(Math.max(boreR, halfWide - wall), Math.max(boreR, halfTall - wall), yJoin, zMid, segments),
   );
   return { shell, bore };
 }
@@ -430,13 +435,16 @@ export async function buildStator(args: {
   const atInlet = (y: number): [number, number, number] => [0, y, zTubeCenter];
   const inletShell = aimedCylinder(inletOuterR, yLargeIntoNeck - yMouth, atInlet((yMouth + yLargeIntoNeck) / 2), inletDir, tubeSegs);
   const neckShell = aimedCylinder(tubeOuterR, ySolidStop - yNeckIntoLarge, atInlet((yNeckIntoLarge + ySolidStop) / 2), inletDir, tubeSegs);
+  const yCrest = yCenter - tubeOuterR;
+  const yJoin = yCrest + Math.min(2, tubeOuterR * 0.3);
+  const zTop = zOnProfile(face, Math.abs(yJoin)) - STATOR_SKIN_MM - 0.4;
   const flare = inletFlare({
     yFlare,
     yCenter,
     tubeOuterR,
     boreR,
-    majorR,
     z: zTubeCenter,
+    zTop,
     segments: Math.max(tubeSegs, 24),
   });
   body = booleans.union(body, booleans.subtract(booleans.union(inletShell, neckShell, flare.shell), boreCut));
