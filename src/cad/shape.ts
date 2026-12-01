@@ -331,6 +331,28 @@ export function aimedCylinder(
   return transforms.transform(matrixAimZ(origin, normal), blank);
 }
 
+/**
+ * Frustum along `normal`. `r0` is the radius at the −normal end, `r1` at the +normal end.
+ * The piece is centred on `origin`.
+ */
+export function aimedFrustum(
+  r0: number,
+  r1: number,
+  length: number,
+  origin: [number, number, number],
+  normal: [number, number, number],
+  segments: number,
+): Geom3 {
+  const blank = primitives.cylinderElliptic({
+    height: Math.max(length, 0.05),
+    startRadius: [Math.max(r0, 0), Math.max(r0, 0)],
+    endRadius: [Math.max(r1, 0), Math.max(r1, 0)],
+    segments,
+    center: [0, 0, 0],
+  });
+  return transforms.transform(matrixAimZ(origin, normal), blank);
+}
+
 /** Vertical frustum. `r0` is the radius at `z0` (bottom), `r1` at `z1` (top). */
 export function verticalFrustum(
   x: number,

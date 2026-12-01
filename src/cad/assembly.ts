@@ -31,6 +31,8 @@ import {
   INLET_FLARE_MM,
   INLET_FLARE_WIDTH_MM,
   INLET_NECK_MM,
+  INLET_RELEASE_DEG,
+  INLET_RELEASE_MM,
   OUTER_RIM_INSET_MM,
   STATOR_ABOVE_TORUS_MM,
   STATOR_OUTER_OVERHANG_MM,
@@ -75,6 +77,8 @@ export {
   INLET_FLARE_MM,
   INLET_FLARE_WIDTH_MM,
   INLET_NECK_MM,
+  INLET_RELEASE_DEG,
+  INLET_RELEASE_MM,
   OUTER_RIM_INSET_MM,
   STATOR_ABOVE_TORUS_MM,
   STATOR_OUTER_OVERHANG_MM,
@@ -99,7 +103,7 @@ export {
 export type { DistributorConeLayout };
 
 /** Bump when solid-building logic changes so the viewer can force a rebuild after HMR. */
-export const CAD_GEOMETRY_REV = 69;
+export const CAD_GEOMETRY_REV = 70;
 
 /** Target polygonal form error for print STL export (mm). */
 export const STL_FORM_ERROR_MM = 0.01;

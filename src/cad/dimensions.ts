@@ -79,6 +79,15 @@ export const ADAPTOR_WALL_MM = DISTRIBUTOR_WALL_MM;
 export const ADAPTOR_FIT_RADIAL_MM = 0.2;
 
 /**
+ * How far inside the inlet mouth the socket starts opening away from the adaptor (mm).
+ * The fit stays tight until this station.
+ */
+export const INLET_RELEASE_MM = 5;
+
+/** Angle from the inlet axis at which that opening moves away from the adaptor (degrees). */
+export const INLET_RELEASE_DEG = 15;
+
+/**
  * Length of the eccentric taper (mm). The whole diameter growth is on one side,
  * so this length keeps that wall near 30° from the tube axis.
  */

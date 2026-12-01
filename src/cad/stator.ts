@@ -16,6 +16,8 @@ import {
   INLET_FLARE_MM,
   INLET_FLARE_WIDTH_MM,
   INLET_NECK_MM,
+  INLET_RELEASE_DEG,
+  INLET_RELEASE_MM,
   OUTER_RIM_INSET_MM,
   STATOR_ABOVE_TORUS_MM,
   STATOR_OUTER_OVERHANG_MM,
@@ -28,6 +30,7 @@ import {
 import {
   aboveStatorFace,
   aimedCylinder,
+  aimedFrustum,
   assembleShell,
   bandPoints,
   revolveWall,
@@ -452,7 +455,23 @@ export async function buildStator(args: {
   const yLargeIntoNeck = yStep + 0.4;
   const yNeckIntoLarge = yStep - 0.2;
   const atInlet = (y: number): [number, number, number] => [0, y, zTubeCenter];
-  const inletShell = aimedCylinder(inletOuterR, yLargeIntoNeck - yMouth, atInlet((yMouth + yLargeIntoNeck) / 2), inletDir, tubeSegs);
+  // The socket fits the adaptor until `INLET_RELEASE_MM` short of the mouth, then both
+  // the bore and the outer wall open at `INLET_RELEASE_DEG` so the wall stays the same thickness.
+  const release = Math.min(INLET_RELEASE_MM, Math.max(0.8, (yStep - yMouth) * 0.5));
+  const yRelease = yMouth + release;
+  const releaseTan = Math.tan((INLET_RELEASE_DEG * Math.PI) / 180);
+  const yShellJoin = yRelease - 0.25;
+  const inletShell = booleans.union(
+    aimedCylinder(inletOuterR, yLargeIntoNeck - yShellJoin, atInlet((yShellJoin + yLargeIntoNeck) / 2), inletDir, tubeSegs),
+    aimedFrustum(
+      inletOuterR,
+      inletOuterR + release * releaseTan,
+      release,
+      atInlet((yMouth + yRelease) / 2),
+      inletDir,
+      tubeSegs,
+    ),
+  );
   const neckShell = aimedCylinder(tubeOuterR, ySolidStop - yNeckIntoLarge, atInlet((yNeckIntoLarge + ySolidStop) / 2), inletDir, tubeSegs);
   const flare = inletFlare({
     yFlare,
@@ -468,11 +487,14 @@ export async function buildStator(args: {
   const yLargeBoreFree = yMouth - 0.5;
   const yBoreStop = yCenter + Math.min(0.8, boreR * 0.3);
   const yBoreFree = yLargeBoreStop - 0.35;
+  const mouthBoreR = inletBoreR + release * releaseTan;
   let inletSolid = booleans.subtract(
     booleans.union(inletShell, neckShell, flare.shell),
     booleans.union(
       boreCut,
       aimedCylinder(inletBoreR, yLargeBoreStop - yLargeBoreFree, atInlet((yLargeBoreFree + yLargeBoreStop) / 2), inletDir, tubeSegs),
+      aimedFrustum(inletBoreR, mouthBoreR, release, atInlet((yMouth + yRelease) / 2), inletDir, tubeSegs),
+      aimedCylinder(mouthBoreR, 0.7, atInlet(yMouth - 0.15), inletDir, tubeSegs),
       aimedCylinder(boreR, yBoreStop - yBoreFree, atInlet((yBoreFree + yBoreStop) / 2), inletDir, tubeSegs),
       flare.bore,
     ),
