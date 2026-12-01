@@ -8,6 +8,9 @@ import type { Setup } from "../physics";
 import {
   DISK_SKIN_MM,
   DISTRIBUTOR_BORE_MM,
+  DISTRIBUTOR_FIN_BITE_MM,
+  DISTRIBUTOR_FIN_PITCH_MM,
+  DISTRIBUTOR_FIN_THICK_MM,
   DISTRIBUTOR_INLET_BORE_MM,
   DISTRIBUTOR_SOLE_MM,
   SUPPORT_DROP_MM,
@@ -332,6 +335,56 @@ function inletFlare(args: {
   return { shell, bore, boreClear };
 }
 
+const SUPPORT_ARC_STEPS = 16;
+
+/**
+ * Thin ring on the shared foot plane, and flat radial fins from that ring up
+ * to the lower half of the torus. Fins in the inlet's wedge are left out.
+ */
+function distributorSupport(args: {
+  majorR: number;
+  tubeOuterR: number;
+  zTubeCenter: number;
+  zGround: number;
+  segments: number;
+}): Geom3 {
+  const { majorR, tubeOuterR, zTubeCenter, zGround, segments } = args;
+  const innerR = Math.max(0.5, majorR - tubeOuterR);
+  const outerR = majorR + tubeOuterR;
+  const plate = transforms.translate(
+    [0, 0, zGround + DISTRIBUTOR_SOLE_MM / 2],
+    booleans.subtract(
+      primitives.cylinder({ radius: outerR, height: DISTRIBUTOR_SOLE_MM, segments }),
+      primitives.cylinder({ radius: innerR, height: DISTRIBUTOR_SOLE_MM + 1, segments }),
+    ),
+  );
+  const rPath = Math.max(tubeOuterR * 0.5, tubeOuterR - DISTRIBUTOR_FIN_BITE_MM);
+  const points: [number, number][] = [
+    [innerR, zGround],
+    [outerR, zGround],
+    [majorR + rPath, zTubeCenter],
+  ];
+  for (let i = 1; i <= SUPPORT_ARC_STEPS; i += 1) {
+    const theta = -Math.PI * (i / SUPPORT_ARC_STEPS);
+    points.push([majorR + rPath * Math.cos(theta), zTubeCenter + rPath * Math.sin(theta)]);
+  }
+  const slab = extrusions.extrudeLinear({ height: DISTRIBUTOR_FIN_THICK_MM }, primitives.polygon({ points }));
+  const stood = transforms.translate([0, DISTRIBUTOR_FIN_THICK_MM / 2, 0], transforms.rotateX(Math.PI / 2, slab));
+  const count = Math.max(8, Math.round((2 * Math.PI * majorR) / DISTRIBUTOR_FIN_PITCH_MM));
+  const inletHalf = Math.asin(Math.min(0.95, (INLET_FLARE_WIDTH_MM / 2 + DISTRIBUTOR_FIN_THICK_MM) / majorR));
+  const inletAngle = -Math.PI / 2;
+  const fins: Geom3[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const angle = (2 * Math.PI * i) / count;
+    let delta = angle - inletAngle;
+    while (delta > Math.PI) delta -= 2 * Math.PI;
+    while (delta < -Math.PI) delta += 2 * Math.PI;
+    if (Math.abs(delta) < inletHalf) continue;
+    fins.push(transforms.rotateZ(angle, stood));
+  }
+  return fins.length > 0 ? booleans.union(plate, ...fins) : plate;
+}
+
 /**
  * Fused stator + distributor: plate, underside ribs, hollow torus, and one
  * continuous orifice cone per hole. Ribs fuse into the tube wall and stop
@@ -522,20 +575,13 @@ export async function buildStator(args: {
   if (airways.length > 0) body = booleans.subtract(body, airways.length === 1 ? airways[0]! : booleans.union(...airways));
   await yieldToUi();
 
-  // The inlet underside is 1 mm below the torus. The sole continues
-  // `SUPPORT_DROP_MM` past that, level with the adaptor feet.
+  // The inlet underside is 1 mm below the torus. The ring and the adaptor feet
+  // share a plane `SUPPORT_DROP_MM` below that. Radial fins bridge the ring to the tube.
   const zGround = zTubeCenter - inletOuterR - SUPPORT_DROP_MM;
-  const soleH = DISTRIBUTOR_SOLE_MM + SUPPORT_DROP_MM;
-  const soleOuterR = majorR + tubeOuterR;
-  const soleInnerR = Math.max(0.5, majorR - tubeOuterR);
-  const sole = transforms.translate(
-    [0, 0, zGround + soleH / 2],
-    booleans.subtract(
-      primitives.cylinder({ radius: soleOuterR, height: soleH, segments: ringSegs }),
-      primitives.cylinder({ radius: soleInnerR, height: soleH + 1, segments: ringSegs }),
-    ),
+  body = booleans.union(
+    body,
+    distributorSupport({ majorR, tubeOuterR, zTubeCenter, zGround, segments: ringSegs }),
   );
-  body = booleans.union(body, sole);
   await yieldToUi();
 
   const rCap = rOuter + STATOR_OUTER_OVERHANG_MM + inletLen + tubeOuterR + 10;

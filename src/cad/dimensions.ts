@@ -189,9 +189,16 @@ export const ADAPTOR_FIN_PLATE_MM = 1.6;
 export const SUPPORT_DROP_MM = 6;
 
 /**
- * Thickness of the flat ring under the distributor torus (mm), measured above
- * the inlet underside. `SUPPORT_DROP_MM` continues below that, so the ring
- * reaches the shared foot plane. The top stays short of the torus bore: wall
- * 1 mm plus the 1 mm drop is 2 mm, and 1.6 mm leaves 0.4 mm of skin.
+ * Thickness of the flat ring the distributor fins stand on (mm).
+ * It lies on the shared foot plane, `SUPPORT_DROP_MM` below the inlet underside.
  */
 export const DISTRIBUTOR_SOLE_MM = 1.6;
+
+/** Thickness of each radial fin under the torus (mm). */
+export const DISTRIBUTOR_FIN_THICK_MM = 2;
+
+/** Spacing of those fins along the torus centerline (mm). */
+export const DISTRIBUTOR_FIN_PITCH_MM = 20;
+
+/** How far a fin follows into the torus wall (mm). Kept under `DISTRIBUTOR_WALL_MM`. */
+export const DISTRIBUTOR_FIN_BITE_MM = 0.6;
