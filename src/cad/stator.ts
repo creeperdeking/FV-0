@@ -9,6 +9,7 @@ import {
   DISK_SKIN_MM,
   DISTRIBUTOR_BORE_MM,
   DISTRIBUTOR_INLET_BORE_MM,
+  DISTRIBUTOR_SOLE_MM,
   DISTRIBUTOR_WALL_MM,
   INLET_EXTENSION_MM,
   INLET_STEP_OUTSIDE_CREST_MM,
@@ -371,6 +372,21 @@ export async function buildStator(args: {
       aimedCylinder(boreR, yBoreStop - yBoreFree, atInlet((yBoreFree + yBoreStop) / 2), inletDir, tubeSegs),
     ),
   );
+  await yieldToUi();
+
+  // The inlet tube stands 1 mm lower than the torus tube. A flat ring under the
+  // torus brings that ring down to the inlet underside, level with the adaptor plate.
+  const zGround = zTubeCenter - inletOuterR;
+  const soleOuterR = majorR + tubeOuterR;
+  const soleInnerR = Math.max(0.5, majorR - tubeOuterR);
+  const sole = transforms.translate(
+    [0, 0, zGround + DISTRIBUTOR_SOLE_MM / 2],
+    booleans.subtract(
+      primitives.cylinder({ radius: soleOuterR, height: DISTRIBUTOR_SOLE_MM, segments: ringSegs }),
+      primitives.cylinder({ radius: soleInnerR, height: DISTRIBUTOR_SOLE_MM + 1, segments: ringSegs }),
+    ),
+  );
+  body = booleans.union(body, sole);
   await yieldToUi();
 
   const rCap = rOuter + STATOR_OUTER_OVERHANG_MM + inletLen + tubeOuterR + 10;

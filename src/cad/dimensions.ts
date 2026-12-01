@@ -133,3 +133,12 @@ export const ADAPTOR_FIN_BITE_MM = 0.6;
  * staying short of the bore.
  */
 export const ADAPTOR_FIN_PLATE_MM = 1.6;
+
+/**
+ * Thickness of the flat ring under the distributor torus (mm).
+ * The inlet tube is 1 mm larger in radius, so its underside is the ground.
+ * This ring's bottom is that same plane (level with the adaptor plate) and
+ * its top stays short of the torus bore: wall 1 mm plus the 1 mm drop is
+ * 2 mm, and 1.6 mm leaves 0.4 mm of skin.
+ */
+export const DISTRIBUTOR_SOLE_MM = 1.6;
