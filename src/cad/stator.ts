@@ -404,6 +404,8 @@ export async function buildStator(args: {
   const rAirTop = coneRadiusAt(holeR, zRef, zRef + marginInner, tanHalf);
   // Kept so the inlet, which is unioned afterwards, cannot fill these openings back in.
   const airways: Geom3[] = [];
+  // Cone walls with the torus bore already removed. Restored after the inlet passage is cut.
+  const coneWalls: Geom3[] = [];
   // Slightly inside the cone wall. The inlet is cut to this so it overlaps the wall and fuses, without covering the cone.
   const coneBites: Geom3[] = [];
 
@@ -413,7 +415,9 @@ export async function buildStator(args: {
     const y = stubR * Math.sin(theta);
     // One common cone wall from the tube through the plate (no separate seat sleeve).
     const frustum = verticalFrustum(x, y, zConeBot, zConeTop, rConeBot, rConeTop, coneSegs);
-    body = booleans.union(body, booleans.subtract(frustum, boreCut));
+    const coneWall = booleans.subtract(frustum, boreCut);
+    coneWalls.push(coneWall);
+    body = booleans.union(body, coneWall);
     const airway = verticalFrustum(x, y, zTubeCenter, zRef + marginInner, rAirBot, Math.max(rAirTop, holeR), coneSegs);
     airways.push(airway);
     coneBites.push(
@@ -449,7 +453,6 @@ export async function buildStator(args: {
     segments: Math.max(tubeSegs, 24),
   });
   // Enlarged bore stops at the step. The torus-sized bore runs the neck, and the flare bore opens across the ring.
-  // These cuts stay on the inlet. Applied to the whole stator they would carve the cones beside the mouth.
   const yLargeBoreStop = yStep;
   const yLargeBoreFree = yMouth - 0.5;
   const yBoreStop = yCenter + Math.min(0.8, boreR * 0.3);
@@ -468,7 +471,18 @@ export async function buildStator(args: {
     inletSolid = booleans.subtract(inletSolid, coneBites.length === 1 ? coneBites[0]! : booleans.union(...coneBites));
   }
   body = booleans.union(body, inletSolid);
-  // The inlet wall can still cross a cone opening. Open those again without touching the cone wall.
+  // The inlet is hollow, but the torus wall still spans the mouth. Cut the passage through the whole part.
+  body = booleans.subtract(
+    body,
+    booleans.union(
+      aimedCylinder(boreR, yBoreStop - yBoreFree, atInlet((yBoreFree + yBoreStop) / 2), inletDir, tubeSegs),
+      flare.bore,
+    ),
+  );
+  // That cut nicks the cones beside the mouth. Put their walls back (they stay out of the torus bore), then reopen them.
+  if (coneWalls.length > 0) {
+    body = booleans.union(body, coneWalls.length === 1 ? coneWalls[0]! : booleans.union(...coneWalls));
+  }
   if (airways.length > 0) body = booleans.subtract(body, airways.length === 1 ? airways[0]! : booleans.union(...airways));
   await yieldToUi();
 
