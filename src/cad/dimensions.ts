@@ -108,3 +108,21 @@ export const BLEED_SCREW_LENGTH_MM = 16;
  * socket is shallower than this.
  */
 export const ADAPTOR_SPIGOT_MM = 18;
+
+/**
+ * Spacing of the adaptor fins along the tube outside the inlet (mm).
+ * The spigot stays smooth so it can still slip into the socket.
+ */
+export const ADAPTOR_FIN_PITCH_MM = 18;
+
+/** Thickness of each triangular fin along the tube (mm). */
+export const ADAPTOR_FIN_THICK_MM = 2;
+
+/**
+ * How far each fin's base reaches outward past the side of the tube (mm).
+ * The base lies on the distributor's underside, which is the ground plane.
+ */
+export const ADAPTOR_FIN_REACH_MM = 8;
+
+/** How far the top corner bites into the tube wall (mm). Kept under `ADAPTOR_WALL_MM`. */
+export const ADAPTOR_FIN_BITE_MM = 0.6;

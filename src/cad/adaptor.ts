@@ -3,11 +3,19 @@
  * Both ends are tangent to the same bottom plane, so that side is straight
  * and the piece can lie on it. The flare grows upward, outside the plate.
  */
-import { booleans, hulls } from "@jscad/modeling";
+import { booleans, extrusions, hulls, primitives, transforms } from "@jscad/modeling";
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
 import type { Setup } from "../physics";
 import { attachBleed, adaptorMouthFrame } from "./bleed";
-import { ADAPTOR_SPIGOT_MM, ADAPTOR_WALL_MM } from "./dimensions";
+import {
+  ADAPTOR_FIN_BITE_MM,
+  ADAPTOR_FIN_PITCH_MM,
+  ADAPTOR_FIN_REACH_MM,
+  ADAPTOR_FIN_THICK_MM,
+  ADAPTOR_SPIGOT_MM,
+  ADAPTOR_WALL_MM,
+  DISTRIBUTOR_WALL_MM,
+} from "./dimensions";
 import { aimedCylinder } from "./shape";
 import { inletSocket } from "./stator";
 
@@ -61,7 +69,80 @@ export function buildAdaptor(setup: Setup, segments: number): Geom3 {
     span(largeBoreR, yEnd - 0.5, yBell + 0.2, zLarge),
   );
   const tube = booleans.subtract(shell, booleans.union(boreSpigot, boreTaper));
+  // Triangular fins on the lower sides, outside the inlet. The spigot stays a plain cylinder.
+  // Ground is the distributor's underside: the inlet skin, below the adaptor's own tangent.
+  const zGround = z - socket.inletBoreR - DISTRIBUTOR_WALL_MM;
+  const withFeet = booleans.union(tube, adaptorFins({ yMouth, yBell, yEnd, fitR, largeOuterR, zBottom: z - fitR, zGround }));
   // Boss is on the finished tube so the main bore already exists and can be
   // re-opened where the boss root dips into it. Mechanism: bleed.ts.
-  return attachBleed(tube, setup, segs);
+  return attachBleed(withFeet, setup, segs);
+}
+
+/**
+ * Outer radius at station y. Both ends of the eccentric tube are tangent to the
+ * same bottom plane, so a station between them is the circle interpolated between
+ * those two radii.
+ */
+function adaptorOuterRadiusAt(y: number, yMouth: number, yBell: number, fitR: number, largeOuterR: number): number {
+  if (y <= yBell) return largeOuterR;
+  const span = yMouth - yBell;
+  const t = span <= 0 ? 1 : Math.min(1, Math.max(0, (yMouth - y) / span));
+  return fitR + t * (largeOuterR - fitR);
+}
+
+/**
+ * One straight triangular plate. The vertical edge is the side of the tube,
+ * bitten into the wall; the base lies on the ground and reaches outward.
+ * Sign +1 is the +X side, −1 the −X side.
+ */
+function sideFin(y: number, radius: number, zBottom: number, zGround: number, sign: 1 | -1): Geom3 {
+  const zSide = zBottom + radius;
+  const xWall = sign * (radius - ADAPTOR_FIN_BITE_MM);
+  const xOuter = sign * (radius + ADAPTOR_FIN_REACH_MM);
+  const points: [number, number][] =
+    sign > 0
+      ? [
+          [xWall, zGround],
+          [xOuter, zGround],
+          [xWall, zSide],
+        ]
+      : [
+          [xOuter, zGround],
+          [xWall, zGround],
+          [xWall, zSide],
+        ];
+  const slab = extrusions.extrudeLinear({ height: ADAPTOR_FIN_THICK_MM }, primitives.polygon({ points }));
+  // Extrusion is along +Z. Rotate so that axis lies along Y and the polygon's Y becomes Z.
+  const stood = transforms.rotateX(Math.PI / 2, slab);
+  return transforms.translate([0, y + ADAPTOR_FIN_THICK_MM / 2, 0], stood);
+}
+
+/**
+ * Fins on both sides of the lower half, spaced along the tube outside the inlet.
+ * Every base ends on the distributor underside, so the adaptor meets the same ground.
+ */
+function adaptorFins(args: {
+  yMouth: number;
+  yBell: number;
+  yEnd: number;
+  fitR: number;
+  largeOuterR: number;
+  zBottom: number;
+  zGround: number;
+}): Geom3 {
+  const { yMouth, yBell, yEnd, fitR, largeOuterR, zBottom, zGround } = args;
+  const margin = ADAPTOR_FIN_THICK_MM / 2 + 0.4;
+  const y0 = yMouth - margin;
+  const y1 = yEnd + margin;
+  const span = y0 - y1;
+  const gaps = Math.max(1, Math.round(span / ADAPTOR_FIN_PITCH_MM));
+  const step = span / gaps;
+  const fins: Geom3[] = [];
+  for (let i = 0; i <= gaps; i += 1) {
+    const y = y0 - i * step;
+    const radius = adaptorOuterRadiusAt(y, yMouth, yBell, fitR, largeOuterR);
+    fins.push(sideFin(y, radius, zBottom, zGround, 1));
+    fins.push(sideFin(y, radius, zBottom, zGround, -1));
+  }
+  return booleans.union(fins);
 }
