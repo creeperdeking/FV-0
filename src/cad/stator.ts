@@ -181,7 +181,7 @@ export type InletSocket = {
   z: number;
   /** Inlet mouth plane, at the stator rim (mm, −Y). */
   yMouth: number;
-  /** Where the Ø12 mm bore steps down to the torus bore (mm, −Y). */
+  /** Where the enlarged inlet bore steps down to the torus bore (mm, −Y). */
   yStep: number;
   inletBoreR: number;
 };

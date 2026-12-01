@@ -33,16 +33,18 @@ export const STATOR_ABOVE_TORUS_MM = 5;
 export const STATOR_TORUS_INDENT_MM = STATOR_WALL_DEPTH_MM - STATOR_ABOVE_TORUS_MM;
 
 /** Distributor torus: internal bore diameter (mm). */
-export const DISTRIBUTOR_BORE_MM = 10;
+export const DISTRIBUTOR_BORE_MM = 15;
 
 /** Distributor torus: wall thickness around the bore (mm). The inlet uses the same wall. */
 export const DISTRIBUTOR_WALL_MM = 1;
 
 /**
- * Inlet bore (mm). Larger than the torus bore. The enlarged hole stops outside
- * the torus and the joint continues at `DISTRIBUTOR_BORE_MM`, so the wall stays closed.
+ * Inlet bore (mm). 2 mm larger than the torus bore, so the adaptor has a socket
+ * and the hole can step down to `DISTRIBUTOR_BORE_MM` outside the torus.
+ * The wall stays `DISTRIBUTOR_WALL_MM`, which leaves the inlet shell 1 mm
+ * outside the torus tube.
  */
-export const DISTRIBUTOR_INLET_BORE_MM = 12;
+export const DISTRIBUTOR_INLET_BORE_MM = DISTRIBUTOR_BORE_MM + 2;
 
 /** How far outside the torus crest the enlarged inlet bore stops (mm). Shared with the adaptor socket. */
 export const INLET_STEP_OUTSIDE_CREST_MM = 0.25;

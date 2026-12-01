@@ -12,7 +12,7 @@ import { aimedCylinder } from "./shape";
 import { inletSocket } from "./stator";
 
 /**
- * Spigot length that stays inside the Ø12 mm socket, short of the Ø10 mm step.
+ * Spigot length that stays inside the enlarged inlet socket, short of the step down to the torus bore.
  */
 function adaptorSpigotLenMm(socketMm: number): number {
   const room = socketMm - 0.4;
