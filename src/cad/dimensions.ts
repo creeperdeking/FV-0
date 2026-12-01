@@ -49,6 +49,13 @@ export const DISTRIBUTOR_INLET_BORE_MM = DISTRIBUTOR_BORE_MM + 2;
 /** How far outside the torus crest the enlarged inlet bore stops (mm). Shared with the adaptor socket. */
 export const INLET_STEP_OUTSIDE_CREST_MM = 0.25;
 
+/**
+ * Extra inlet length past the stator rim (mm).
+ * The tube already reaches the rim; this continues it so the socket is deeper
+ * than the adaptor insertion.
+ */
+export const INLET_EXTENSION_MM = 15;
+
 /** Adaptor mouth bore (mm). The eccentric taper opens up to this. */
 export const ADAPTOR_MOUTH_ID_MM = 32.8;
 
@@ -95,5 +102,9 @@ export const BLEED_LIFT_MM = 4;
  */
 export const BLEED_SCREW_LENGTH_MM = 16;
 
-/** How far the spigot is meant to enter the inlet (mm), shortened if the socket is shorter. */
-export const ADAPTOR_SPIGOT_MM = 12;
+/**
+ * How far the spigot enters the inlet (mm). Longer than `INLET_EXTENSION_MM`,
+ * and still short of the bore step on the Small prototype. Shortened if a
+ * socket is shallower than this.
+ */
+export const ADAPTOR_SPIGOT_MM = 18;

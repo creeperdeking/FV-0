@@ -10,6 +10,7 @@ import {
   DISTRIBUTOR_BORE_MM,
   DISTRIBUTOR_INLET_BORE_MM,
   DISTRIBUTOR_WALL_MM,
+  INLET_EXTENSION_MM,
   INLET_STEP_OUTSIDE_CREST_MM,
   OUTER_RIM_INSET_MM,
   STATOR_ABOVE_TORUS_MM,
@@ -120,8 +121,8 @@ export function distributorTipHeightMm(): number {
 }
 
 /**
- * Inlet length outside the torus wall so the −Y tip is flush with the stator
- * outer rim: stubR + tubeOuterR + inletLen = rStatorOut.
+ * Inlet length outside the torus wall (mm). The tip reaches the stator rim,
+ * then continues `INLET_EXTENSION_MM` past it.
  */
 export function distributorInletLenMm(setup: Setup): number {
   const rInner = setup.innerMm / 2;
@@ -130,8 +131,9 @@ export function distributorInletLenMm(setup: Setup): number {
   const tubeOuterR = DISTRIBUTOR_BORE_MM / 2 + DISTRIBUTOR_WALL_MM;
   const stubR = Math.max(tubeOuterR + 0.5, feed);
   const rStatorOut = rOuter + STATOR_OUTER_OVERHANG_MM;
-  // yCrest = -(stubR + tubeOuterR); tip at yCrest - inletLen = -rStatorOut
-  return Math.max(0.5, rStatorOut - stubR - tubeOuterR);
+  // yCrest = -(stubR + tubeOuterR). The flush tip would sit at −rStatorOut.
+  const flush = Math.max(0.5, rStatorOut - stubR - tubeOuterR);
+  return flush + INLET_EXTENSION_MM;
 }
 
 type DistributorConeFit = {
