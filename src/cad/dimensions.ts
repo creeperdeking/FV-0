@@ -109,6 +109,15 @@ export const ADAPTOR_NECK_MM = 10;
 export const ADAPTOR_MOUTH_STRAIGHT_MM = 30;
 
 /**
+ * How far inside the open end the mouth starts opening outward (mm).
+ * The bore stays at `ADAPTOR_MOUTH_ID_MM` until this station.
+ */
+export const ADAPTOR_MOUTH_RELEASE_MM = 10;
+
+/** Angle from the mouth axis at which that opening moves outward (degrees). */
+export const ADAPTOR_MOUTH_RELEASE_DEG = 15;
+
+/**
  * Bleed-seat half-angle from the vertical boss axis (degrees).
  * An axial lift h opens a gap h·sin(this) normal to the cone. The flow area
  * is about π·D·h·sin(this), D being the seat diameter the plug is crossing.

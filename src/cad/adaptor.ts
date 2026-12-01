@@ -13,12 +13,14 @@ import {
   ADAPTOR_FIN_PLATE_MM,
   ADAPTOR_FIN_REACH_MM,
   ADAPTOR_FIN_THICK_MM,
+  ADAPTOR_MOUTH_RELEASE_DEG,
+  ADAPTOR_MOUTH_RELEASE_MM,
   ADAPTOR_SPIGOT_MM,
   ADAPTOR_WALL_MM,
   DISTRIBUTOR_WALL_MM,
   SUPPORT_DROP_MM,
 } from "./dimensions";
-import { aimedCylinder } from "./shape";
+import { aimedCylinder, aimedFrustum } from "./shape";
 import { inletSocket } from "./stator";
 
 /**
@@ -35,8 +37,10 @@ function adaptorSpigotLenMm(socketMm: number): number {
  * eccentric taper opens to `ADAPTOR_BODY_ID_MM`, then a straight run of
  * `ADAPTOR_BODY_STRAIGHT_MM` continues that bore. A neck of `ADAPTOR_NECK_MM`
  * opens it to `ADAPTOR_MOUTH_ID_MM`, and `ADAPTOR_MOUTH_STRAIGHT_MM` continues
- * that larger bore. Every circle is tangent to the same bottom plane (−Z), so
- * that side is straight and the piece can lie on it. The flare grows upward.
+ * that larger bore. Over the last `ADAPTOR_MOUTH_RELEASE_MM` the mouth opens
+ * outward at `ADAPTOR_MOUTH_RELEASE_DEG`, bore and wall together. Up to that
+ * station every circle is tangent to the same bottom plane (−Z), so that side
+ * is straight and the piece can lie on it. The flare grows upward.
  *
  * After the tube is closed, `attachBleed` adds the vent boss on the crown of
  * the reduced straight run. The boss, the plug, and the cap are one mechanism;
@@ -55,6 +59,12 @@ export function buildAdaptor(setup: Setup, segments: number): Geom3 {
   const yTip = yMouth + spigotLen;
   const span = (r: number, y0: number, y1: number, zc: number) =>
     aimedCylinder(r, Math.abs(y1 - y0), [0, (y0 + y1) / 2, zc], dir, segs);
+  // The straight mouth stops `ADAPTOR_MOUTH_RELEASE_MM` short of the tip, then both
+  // the bore and the outer wall open at `ADAPTOR_MOUTH_RELEASE_DEG`.
+  const release = Math.min(ADAPTOR_MOUTH_RELEASE_MM, Math.max(0.8, yLip - yEnd - 1));
+  const yRelease = yEnd + release;
+  const releaseTan = Math.tan((ADAPTOR_MOUTH_RELEASE_DEG * Math.PI) / 180);
+  const atMouth = (y: number): [number, number, number] => [0, y, zLarge];
 
   // Spigot stays a true cylinder inside the inlet. The hull starts at the rim, so the
   // flare cannot swell the inserted length and meet the inlet wall. The reduced
@@ -66,9 +76,11 @@ export function buildAdaptor(setup: Setup, segments: number): Geom3 {
   );
   const neck = hulls.hull(
     span(bodyOuterR, yNeck - 0.35, yNeck + 0.15, zBody),
-    span(largeOuterR, yEnd, yLip + 0.4, zLarge),
+    span(largeOuterR, yRelease - 0.3, yLip + 0.4, zLarge),
   );
-  const shell = booleans.union(spigot, bodyRun, neck);
+  const mouthOuterR = largeOuterR + release * releaseTan;
+  const opening = aimedFrustum(largeOuterR, mouthOuterR, release, atMouth((yEnd + yRelease) / 2), dir, segs);
+  const shell = booleans.union(spigot, bodyRun, neck, opening);
   // Bore is a union, not one hull: hulling the mouth back to the spigot tip would cone the spigot open.
   const boreSpigot = span(smallBoreR, yTip + 0.45, yMouth - 0.25, z);
   const boreBody = hulls.hull(
@@ -77,9 +89,12 @@ export function buildAdaptor(setup: Setup, segments: number): Geom3 {
   );
   const boreNeck = hulls.hull(
     span(bodyBoreR, yNeck - 0.45, yNeck + 0.1, zBody),
-    span(largeBoreR, yEnd - 0.5, yLip + 0.2, zLarge),
+    span(largeBoreR, yRelease - 0.35, yLip + 0.2, zLarge),
   );
-  const tube = booleans.subtract(shell, booleans.union(boreSpigot, boreBody, boreNeck));
+  const mouthBoreR = largeBoreR + release * releaseTan;
+  const boreOpening = aimedFrustum(largeBoreR, mouthBoreR, release, atMouth((yEnd + yRelease) / 2), dir, segs);
+  const boreTip = aimedCylinder(mouthBoreR, 0.7, atMouth(yEnd - 0.15), dir, segs);
+  const tube = booleans.subtract(shell, booleans.union(boreSpigot, boreBody, boreNeck, boreOpening, boreTip));
   // Triangular fins on the lower sides, outside the inlet. The spigot stays a plain cylinder.
   // Feet share the distributor sole's plane, below the inlet underside.
   const zGround = z - socket.inletBoreR - DISTRIBUTOR_WALL_MM - SUPPORT_DROP_MM;
@@ -103,10 +118,17 @@ function adaptorOuterRadiusAt(
   yBell: number,
   yNeck: number,
   yLip: number,
+  yEnd: number,
   fitR: number,
   bodyOuterR: number,
   largeOuterR: number,
 ): number {
+  const release = Math.min(ADAPTOR_MOUTH_RELEASE_MM, Math.max(0.8, yLip - yEnd - 1));
+  const yRelease = yEnd + release;
+  if (y <= yRelease) {
+    const grown = Math.min(release, yRelease - y) * Math.tan((ADAPTOR_MOUTH_RELEASE_DEG * Math.PI) / 180);
+    return largeOuterR + grown;
+  }
   if (y <= yLip) return largeOuterR;
   if (y <= yNeck) {
     const span = yNeck - yLip;
@@ -171,9 +193,11 @@ function adaptorFins(args: {
   const pads: Geom3[] = [];
   for (let i = 0; i <= gaps; i += 1) {
     const y = y0 - i * step;
-    const radius = adaptorOuterRadiusAt(y, yMouth, yBell, yNeck, yLip, fitR, bodyOuterR, largeOuterR);
-    parts.push(sideFin(y, radius, zBottom, zGround, 1));
-    parts.push(sideFin(y, radius, zBottom, zGround, -1));
+    const radius = adaptorOuterRadiusAt(y, yMouth, yBell, yNeck, yLip, yEnd, fitR, bodyOuterR, largeOuterR);
+    // The release is a cone about the mouth centre, so its bottom drops below the shared tangent.
+    const zFoot = radius > largeOuterR ? zBottom + largeOuterR - radius : zBottom;
+    parts.push(sideFin(y, radius, zFoot, zGround, 1));
+    parts.push(sideFin(y, radius, zFoot, zGround, -1));
     pads.push(
       primitives.cuboid({
         size: [2 * (radius + ADAPTOR_FIN_REACH_MM), ADAPTOR_FIN_THICK_MM, ADAPTOR_FIN_PLATE_MM],
