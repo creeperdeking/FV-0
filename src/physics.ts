@@ -1,3 +1,5 @@
+import { DISTRIBUTOR_BORE_MM } from "./cad/dimensions";
+
 /**
  * First-order aerostatic model of a shallow conical annular disk with a
  * recessed mid-band pocket and tight sealing lips at the inner and outer edges.
@@ -295,6 +297,13 @@ const RECESS_MIN_MM = 0.5;
 const LIP_WIDTH_MIN_GAPS = 20;
 
 /**
+ * Distributor torus bore area (π D²/4) should be at least this many times one
+ * orifice throat (π d²/4). Below that the plenum is no longer the large passage
+ * feeding the hole, and pressure along the ring can sag between orifices.
+ */
+const TORUS_TO_ORIFICE_AREA = 100;
+
+/**
  * Warning diameter for the orifice→pocket curtain (mm). Crossover is d = 4 h_pocket; warn at d = 2 h_pocket.
  * The relevant height is the pocket clearance at the hole, not the lip gap.
  */
@@ -381,6 +390,20 @@ function holeSpacingNotes(setup: Setup, geo: Geometry): string[] {
     ];
   }
   return [];
+}
+
+/** Warn when the torus bore area is under 100× one orifice throat. */
+function torusBoreNotes(setup: Setup): string[] {
+  if (!(setup.orificeMm > 0)) return [];
+  const boreMm = DISTRIBUTOR_BORE_MM;
+  const ratio = (boreMm / setup.orificeMm) ** 2;
+  if (ratio >= TORUS_TO_ORIFICE_AREA) return [];
+  const boreArea = (Math.PI * boreMm ** 2) / 4;
+  const holeArea = (Math.PI * setup.orificeMm ** 2) / 4;
+  const maxOrificeMm = boreMm / Math.sqrt(TORUS_TO_ORIFICE_AREA);
+  return [
+    `The distributor torus bore is Ø${boreMm.toFixed(1)} mm (${boreArea.toFixed(1)} mm² inside), ${ratio.toFixed(1)}× one Ø${setup.orificeMm.toFixed(3)} mm orifice (${holeArea.toFixed(2)} mm²). Keep that bore at least ${TORUS_TO_ORIFICE_AREA}× the orifice area — orifice diameter at most ${maxOrificeMm.toFixed(3)} mm with this bore — so the plenum stays the larger passage.`,
+  ];
 }
 
 function geometryNotes(setup: Setup, geo: Geometry, hLip: number): string[] {
@@ -646,6 +669,7 @@ function evaluateAt(hLip: number, setup: SuppliedSetup, withStiffness: boolean, 
   const radius = feedRadiusM(setup);
   const notes: string[] = [];
   notes.push(...geometryNotes(setup, geo, hLip));
+  notes.push(...torusBoreNotes(setup));
   if (!willFloat) {
     notes.push(
       "No supply pressure can hold this lip gap with these holes. Increase the orifice diameter, add holes, widen the lips, or lower the lip gap.",
