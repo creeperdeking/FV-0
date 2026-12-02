@@ -319,6 +319,17 @@ function inletDisk(halfWidth: number, halfHeight: number, y: number, z: number, 
   return transforms.translate([0, y, z], stood);
 }
 
+/** Half-width of the flare where it meets the torus. Height stays the tube radius. */
+function inletFlareHalfWidth(yFlare: number, yCenter: number, tubeOuterR: number, majorR: number): number {
+  const yCrest = yCenter - tubeOuterR;
+  const span = Math.max(yCenter - yFlare, 1);
+  const fraction = Math.min(1, Math.max(0.3, (yCrest - yFlare) / span));
+  // Half-width at the crest is `INLET_FLARE_WIDTH_MM / 2`. Keep the buried end inside the tube.
+  const maxHalf = Math.sqrt(Math.max(0, tubeOuterR * (2 * majorR + tubeOuterR))) - 0.6;
+  const want = tubeOuterR + (INLET_FLARE_WIDTH_MM / 2 - tubeOuterR) / fraction;
+  return Math.max(tubeOuterR, Math.min(want, Math.max(tubeOuterR, maxHalf)));
+}
+
 /**
  * Widening from the straight neck into the torus. Height stays the tube height and
  * the axis stays on the tube centre, so the joint meets the ring in its middle.
@@ -335,13 +346,7 @@ function inletFlare(args: {
   segments: number;
 }): { shell: Geom3; bore: Geom3; boreClear: Geom3 } {
   const { yFlare, yCenter, tubeOuterR, boreR, majorR, z, segments } = args;
-  const yCrest = yCenter - tubeOuterR;
-  const span = Math.max(yCenter - yFlare, 1);
-  const fraction = Math.min(1, Math.max(0.3, (yCrest - yFlare) / span));
-  // Half-width at the crest is `INLET_FLARE_WIDTH_MM / 2`. Keep the buried end inside the tube.
-  const maxHalf = Math.sqrt(Math.max(0, tubeOuterR * (2 * majorR + tubeOuterR))) - 0.6;
-  const want = tubeOuterR + (INLET_FLARE_WIDTH_MM / 2 - tubeOuterR) / fraction;
-  const halfWide = Math.max(tubeOuterR, Math.min(want, Math.max(tubeOuterR, maxHalf)));
+  const halfWide = inletFlareHalfWidth(yFlare, yCenter, tubeOuterR, majorR);
   const wall = DISTRIBUTOR_WALL_MM;
   // Cones are trimmed to this, a little outside the bore, so no coplanar sliver is left in the mouth.
   const clear = 0.4;
@@ -397,9 +402,88 @@ function inletBlend(
 
 const SUPPORT_ARC_STEPS = 16;
 
+type InletFoot = {
+  yMouth: number;
+  yRelease: number;
+  yStep: number;
+  yFlare: number;
+  yCenter: number;
+  inletOuterR: number;
+  tubeOuterR: number;
+  releaseTan: number;
+  halfWide: number;
+};
+
+/** Outer half-width and half-height of the inlet shell at station y. */
+function inletOuterSection(y: number, foot: InletFoot): { halfW: number; halfH: number } {
+  const { yRelease, yStep, yFlare, yCenter, inletOuterR, tubeOuterR, releaseTan, halfWide } = foot;
+  if (y <= yRelease) {
+    const radius = inletOuterR + Math.max(0, yRelease - y) * releaseTan;
+    return { halfW: radius, halfH: radius };
+  }
+  if (y <= yStep) return { halfW: inletOuterR, halfH: inletOuterR };
+  if (y <= yFlare) {
+    const t = (y - yStep) / Math.max(yFlare - yStep, 1e-6);
+    const radius = inletOuterR + (tubeOuterR - inletOuterR) * smoothstep(t);
+    return { halfW: radius, halfH: radius };
+  }
+  const t = Math.min(1, Math.max(0, (y - yFlare) / Math.max(yCenter - yFlare, 1e-6)));
+  return { halfW: tubeOuterR + (halfWide - tubeOuterR) * t, halfH: tubeOuterR };
+}
+
+/**
+ * Transverse gusset under the inlet. The top follows the tube wall; the foot
+ * sits on the shared ground plane. The arc stays inside the wall, clear of the bore.
+ */
+function inletGusset(halfW: number, halfH: number, zCenter: number, zGround: number): Geom3 {
+  const bite = Math.min(DISTRIBUTOR_FIN_BITE_MM, halfW * 0.4, halfH * 0.4);
+  const rx = halfW - bite;
+  const ry = halfH - bite;
+  const points: [number, number][] = [
+    [-halfW, zGround],
+    [halfW, zGround],
+    [halfW, zCenter],
+  ];
+  for (let i = 0; i <= SUPPORT_ARC_STEPS; i += 1) {
+    const theta = -Math.PI * (i / SUPPORT_ARC_STEPS);
+    points.push([rx * Math.cos(theta), zCenter + ry * Math.sin(theta)]);
+  }
+  points.push([-halfW, zCenter]);
+  const slab = extrusions.extrudeLinear({ height: DISTRIBUTOR_FIN_THICK_MM }, primitives.polygon({ points }));
+  return transforms.translate([0, DISTRIBUTOR_FIN_THICK_MM / 2, 0], transforms.rotateX(Math.PI / 2, slab));
+}
+
+/**
+ * Sole and fins under the inlet, from the torus ring out to the mouth.
+ * The plate widens with the tube. Fins meet the lower wall and stop short of the bore.
+ */
+function inletFootSupport(foot: InletFoot, zTubeCenter: number, zGround: number): Geom3 {
+  const span = foot.yCenter - foot.yMouth;
+  const gaps = Math.max(1, Math.round(span / DISTRIBUTOR_FIN_PITCH_MM));
+  const step = span / gaps;
+  const stations: number[] = [];
+  for (let i = 0; i <= gaps; i += 1) stations.push(foot.yCenter - i * step);
+  const pads: Geom3[] = [];
+  const fins: Geom3[] = [];
+  for (const y of stations) {
+    const { halfW, halfH } = inletOuterSection(y, foot);
+    pads.push(
+      primitives.cuboid({
+        size: [2 * halfW, DISTRIBUTOR_FIN_THICK_MM, DISTRIBUTOR_SOLE_MM],
+        center: [0, y, zGround + DISTRIBUTOR_SOLE_MM / 2],
+      }),
+    );
+    fins.push(transforms.translate([0, y - DISTRIBUTOR_FIN_THICK_MM / 2, 0], inletGusset(halfW, halfH, zTubeCenter, zGround)));
+  }
+  const plate: Geom3[] = [];
+  for (let i = 0; i < pads.length - 1; i += 1) plate.push(hulls.hull(pads[i]!, pads[i + 1]!));
+  return booleans.union(...fins, ...plate);
+}
+
 /**
  * Thin ring on the shared foot plane, and flat radial fins from that ring up
- * to the lower half of the torus. Fins in the inlet's wedge are left out.
+ * to the lower half of the torus. Fins in the inlet's wedge are left out;
+ * the inlet has its own sole and gussets out to the mouth.
  */
 function distributorSupport(args: {
   majorR: number;
@@ -407,6 +491,7 @@ function distributorSupport(args: {
   zTubeCenter: number;
   zGround: number;
   segments: number;
+  inlet: InletFoot;
 }): Geom3 {
   const { majorR, tubeOuterR, zTubeCenter, zGround, segments } = args;
   const innerR = Math.max(0.5, majorR - tubeOuterR);
@@ -442,7 +527,8 @@ function distributorSupport(args: {
     if (Math.abs(delta) < inletHalf) continue;
     fins.push(transforms.rotateZ(angle, stood));
   }
-  return fins.length > 0 ? booleans.union(plate, ...fins) : plate;
+  const ring = fins.length > 0 ? booleans.union(plate, ...fins) : plate;
+  return booleans.union(ring, inletFootSupport(args.inlet, zTubeCenter, zGround));
 }
 
 /**
@@ -639,11 +725,29 @@ export async function buildStator(args: {
   await yieldToUi();
 
   // The inlet underside is 1 mm below the torus. The ring and the adaptor feet
-  // share a plane `SUPPORT_DROP_MM` below that. Radial fins bridge the ring to the tube.
+  // share a plane `SUPPORT_DROP_MM` below that. Radial fins bridge the ring to the tube,
+  // and the same sole runs on under the inlet to the mouth.
   const zGround = zTubeCenter - inletOuterR - SUPPORT_DROP_MM;
   body = booleans.union(
     body,
-    distributorSupport({ majorR, tubeOuterR, zTubeCenter, zGround, segments: ringSegs }),
+    distributorSupport({
+      majorR,
+      tubeOuterR,
+      zTubeCenter,
+      zGround,
+      segments: ringSegs,
+      inlet: {
+        yMouth,
+        yRelease,
+        yStep,
+        yFlare,
+        yCenter,
+        inletOuterR,
+        tubeOuterR,
+        releaseTan,
+        halfWide: inletFlareHalfWidth(yFlare, yCenter, tubeOuterR, majorR),
+      },
+    }),
   );
   await yieldToUi();
 
