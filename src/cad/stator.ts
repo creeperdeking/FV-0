@@ -467,15 +467,23 @@ function inletFootSupport(foot: InletFoot, zTubeCenter: number, zGround: number)
   for (let i = 0; i <= gaps; i += 1) stations.push(foot.yCenter - i * step);
   const pads: Geom3[] = [];
   const fins: Geom3[] = [];
+  // Crest of the tube. Stations closer to the ring centre are inside the torus,
+  // where the flare is only an internal widening.
+  const yCrest = foot.yCenter - foot.tubeOuterR;
   for (const y of stations) {
     const { halfW, halfH } = inletOuterSection(y, foot);
+    const buried = y > yCrest;
     pads.push(
       primitives.cuboid({
         size: [2 * halfW, DISTRIBUTOR_FIN_THICK_MM, DISTRIBUTOR_SOLE_MM],
         center: [0, y, zGround + DISTRIBUTOR_SOLE_MM / 2],
       }),
     );
-    fins.push(transforms.translate([0, y - DISTRIBUTOR_FIN_THICK_MM / 2, 0], inletGusset(halfW, halfH, zTubeCenter, zGround)));
+    // A gusset inside the ring follows the flare, crosses the bore, and the union
+    // cuts a slot through the tube beside the inlet. The ring fins carry that part.
+    if (!buried) {
+      fins.push(transforms.translate([0, y - DISTRIBUTOR_FIN_THICK_MM / 2, 0], inletGusset(halfW, halfH, zTubeCenter, zGround)));
+    }
   }
   const plate: Geom3[] = [];
   for (let i = 0; i < pads.length - 1; i += 1) plate.push(hulls.hull(pads[i]!, pads[i + 1]!));
@@ -602,8 +610,9 @@ export async function buildStator(args: {
     outerSegments: ringSegs,
   });
   const boreCut = transforms.translate([0, 0, zTubeCenter], bore);
-  const plenum = transforms.translate([0, 0, zTubeCenter], booleans.subtract(outer, bore));
-  // Ribs already stop inside the wall, so this union fuses them without filling the bore.
+  // Joined solid. The bore is cut once, after the inlet, cones, and foot.
+  const plenum = transforms.translate([0, 0, zTubeCenter], outer);
+  // Ribs already stop inside the wall, so this union fuses them without crossing the bore.
   body = booleans.union(body, plenum);
   await yieldToUi();
 
@@ -619,7 +628,7 @@ export async function buildStator(args: {
   const rAirTop = coneRadiusAt(holeR, zRef, zRef + marginInner, tanHalf);
   // Kept so the inlet, which is unioned afterwards, cannot fill these openings back in.
   const airways: Geom3[] = [];
-  // Cone walls with the torus bore already removed. Restored after the inlet passage is cut.
+  // Full cone walls. Restored after the inlet passage is cut. The ring bore is removed once, at the end.
   const coneWalls: Geom3[] = [];
   // Slightly inside the cone wall. The inlet is cut to this so it overlaps the wall and fuses, without covering the cone.
   const coneBites: Geom3[] = [];
@@ -630,9 +639,8 @@ export async function buildStator(args: {
     const y = stubR * Math.sin(theta);
     // One common cone wall from the tube through the plate (no separate seat sleeve).
     const frustum = verticalFrustum(x, y, zConeBot, zConeTop, rConeBot, rConeTop, coneSegs);
-    const coneWall = booleans.subtract(frustum, boreCut);
-    coneWalls.push(coneWall);
-    body = booleans.union(body, coneWall);
+    coneWalls.push(frustum);
+    body = booleans.union(body, frustum);
     const airway = verticalFrustum(x, y, zTubeCenter, zRef + marginInner, rAirBot, Math.max(rAirTop, holeR), coneSegs);
     airways.push(airway);
     coneBites.push(
@@ -694,7 +702,6 @@ export async function buildStator(args: {
   let inletSolid = booleans.subtract(
     booleans.union(inletShell, blendShell, neckShell, flare.shell),
     booleans.union(
-      boreCut,
       blendBore,
       aimedCylinder(inletBoreR, yLargeBoreStop - yLargeBoreFree, atInlet((yLargeBoreFree + yLargeBoreStop) / 2), inletDir, tubeSegs),
       aimedFrustum(inletBoreR, mouthBoreR, release, atInlet((yMouth + yRelease) / 2), inletDir, tubeSegs),
@@ -755,6 +762,10 @@ export async function buildStator(args: {
 
   const rCap = rOuter + STATOR_OUTER_OVERHANG_MM + inletLen + tubeOuterR + 10;
   body = booleans.subtract(body, aboveStatorFace(face, rCap, bodySegments));
+  await yieldToUi();
+
+  // Hollow the ring after the inlet, cones, and foot are joined.
+  body = booleans.subtract(body, boreCut);
   await yieldToUi();
 
   return body;
