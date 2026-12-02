@@ -29,7 +29,7 @@ import {
   DISTRIBUTOR_SOLE_MM,
   DISTRIBUTOR_WALL_MM,
   FACE_SKIN_MM,
-  INLET_EXTENSION_MM,
+  INLET_WIDE_STRAIGHT_MM,
   INLET_FLARE_MM,
   INLET_FLARE_WIDTH_MM,
   INLET_NECK_MM,
@@ -78,7 +78,7 @@ export {
   DISTRIBUTOR_SOLE_MM,
   DISTRIBUTOR_WALL_MM,
   FACE_SKIN_MM,
-  INLET_EXTENSION_MM,
+  INLET_WIDE_STRAIGHT_MM,
   INLET_FLARE_MM,
   INLET_FLARE_WIDTH_MM,
   INLET_NECK_MM,
@@ -117,8 +117,8 @@ export type { DistributorConeLayout };
 export const PART_REV = {
   disk: 2,
   diskWeigh: 1,
-  stator: 3,
-  adaptor: 11,
+  stator: 4,
+  adaptor: 12,
 } as const;
 
 export type AssemblyPart = keyof typeof PART_REV;

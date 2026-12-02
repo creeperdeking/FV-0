@@ -6,9 +6,10 @@ import {
   ADAPTOR_MOUTH_STRAIGHT_MM,
   ADAPTOR_STUB_MM,
   ADAPTOR_TAPER_MM,
-  INLET_EXTENSION_MM,
   INLET_FLARE_MM,
   INLET_NECK_MM,
+  INLET_RELEASE_MM,
+  INLET_WIDE_STRAIGHT_MM,
   assemblyExtents,
   CAD_GEOMETRY_REV,
   distributorGroundZMm,
@@ -97,9 +98,10 @@ function sectionXzRangeMm(outerMm: number): { min: number; max: number } {
   return {
     min:
       -rim -
-      INLET_EXTENSION_MM -
       INLET_NECK_MM -
       INLET_FLARE_MM -
+      INLET_WIDE_STRAIGHT_MM -
+      INLET_RELEASE_MM -
       ADAPTOR_STUB_MM -
       ADAPTOR_TAPER_MM -
       ADAPTOR_MOUTH_STRAIGHT_MM -

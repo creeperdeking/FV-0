@@ -83,10 +83,10 @@ export const INLET_FLARE_MM = 20;
 export const INLET_FLARE_WIDTH_MM = 30;
 
 /**
- * Extra inlet length past the stator rim (mm), on top of the neck and the flare.
- * The enlarged socket continues past the rim so it is deeper than the adaptor insertion.
+ * Constant-diameter length of the enlarged inlet socket (mm), between the neck
+ * blend and the outward opening at the mouth.
  */
-export const INLET_EXTENSION_MM = 25;
+export const INLET_WIDE_STRAIGHT_MM = 10;
 
 /** Open-end bore (mm). The eccentric cone opens up to this. */
 export const ADAPTOR_MOUTH_ID_MM = 32.8;
@@ -134,9 +134,8 @@ export const ADAPTOR_MOUTH_RELEASE_MM = 10;
 export const ADAPTOR_MOUTH_RELEASE_DEG = 15;
 
 /**
- * How far the spigot enters the inlet (mm). Longer than `INLET_EXTENSION_MM`,
- * and still short of the bore step on the Small prototype. Shortened if a
- * socket is shallower than this.
+ * How far the spigot enters the inlet (mm). Shortened when the enlarged socket
+ * is shallower than this, so the tip stays short of the bore step.
  */
 export const ADAPTOR_SPIGOT_MM = 28;
 

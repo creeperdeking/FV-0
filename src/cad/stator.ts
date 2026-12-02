@@ -15,7 +15,7 @@ import {
   DISTRIBUTOR_SOLE_MM,
   SUPPORT_DROP_MM,
   DISTRIBUTOR_WALL_MM,
-  INLET_EXTENSION_MM,
+  INLET_WIDE_STRAIGHT_MM,
   INLET_FLARE_MM,
   INLET_FLARE_WIDTH_MM,
   INLET_NECK_MM,
@@ -141,22 +141,28 @@ export function distributorGroundZMm(setup: Setup): number {
   return zTubeCenter - inletOuterR - SUPPORT_DROP_MM;
 }
 
-/**
- * Inlet length outside the torus wall (mm), from the crest to the mouth.
- * `INLET_NECK_MM` of that eases from the enlarged socket down to the torus
- * diameter, then `INLET_FLARE_MM` widens to the ring. The mouth ends
- * `INLET_NECK_MM + INLET_FLARE_MM + INLET_EXTENSION_MM` past the stator rim.
- */
-export function distributorInletLenMm(setup: Setup): number {
+/** Distance from the torus crest to the stator rim along the inlet (mm). */
+function inletFlushMm(setup: Setup): number {
   const rInner = setup.innerMm / 2;
   const rOuter = setup.outerMm / 2;
   const feed = rInner + setup.feedFrac * (rOuter - rInner);
   const tubeOuterR = DISTRIBUTOR_BORE_MM / 2 + DISTRIBUTOR_WALL_MM;
   const stubR = Math.max(tubeOuterR + 0.5, feed);
   const rStatorOut = rOuter + STATOR_OUTER_OVERHANG_MM;
-  // yCrest = -(stubR + tubeOuterR). The flush tip would sit at −rStatorOut.
-  const flush = Math.max(0.5, rStatorOut - stubR - tubeOuterR);
-  return flush + INLET_NECK_MM + INLET_FLARE_MM + INLET_EXTENSION_MM;
+  return Math.max(0.5, rStatorOut - stubR - tubeOuterR);
+}
+
+/**
+ * Inlet length outside the torus wall (mm), from the crest to the mouth.
+ * `INLET_NECK_MM` eases from the enlarged socket down to the torus diameter,
+ * then `INLET_FLARE_MM` widens to the ring. The enlarged socket then runs
+ * straight for `INLET_WIDE_STRAIGHT_MM` and opens over `INLET_RELEASE_MM`.
+ * When the rim is farther out than that socket, the straight run grows so the
+ * mouth still clears the rim.
+ */
+export function distributorInletLenMm(setup: Setup): number {
+  const wide = INLET_WIDE_STRAIGHT_MM + INLET_RELEASE_MM;
+  return Math.max(inletFlushMm(setup), wide) + INLET_NECK_MM + INLET_FLARE_MM;
 }
 
 type DistributorConeFit = {
