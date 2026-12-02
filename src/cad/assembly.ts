@@ -15,6 +15,10 @@ import { loadCachedSolid } from "./geometryCache";
 import {
   ADAPTOR_BODY_ID_MM,
   ADAPTOR_BODY_STRAIGHT_MM,
+  ADAPTOR_SLOT_COUNT,
+  ADAPTOR_SLOT_LENGTH_MM,
+  ADAPTOR_SLOT_PITCH_MM,
+  ADAPTOR_SLOT_WIDTH_MM,
   ADAPTOR_FIT_RADIAL_MM,
   ADAPTOR_MOUTH_ID_MM,
   ADAPTOR_MOUTH_RELEASE_DEG,
@@ -66,6 +70,10 @@ import {
 export {
   ADAPTOR_BODY_ID_MM,
   ADAPTOR_BODY_STRAIGHT_MM,
+  ADAPTOR_SLOT_COUNT,
+  ADAPTOR_SLOT_LENGTH_MM,
+  ADAPTOR_SLOT_PITCH_MM,
+  ADAPTOR_SLOT_WIDTH_MM,
   ADAPTOR_FIT_RADIAL_MM,
   ADAPTOR_MOUTH_ID_MM,
   ADAPTOR_MOUTH_RELEASE_DEG,
@@ -122,7 +130,7 @@ export const PART_REV = {
   disk: 2,
   diskWeigh: 1,
   stator: 5,
-  adaptor: 15,
+  adaptor: 16,
 } as const;
 
 export type AssemblyPart = keyof typeof PART_REV;

@@ -19,6 +19,10 @@ import {
   ADAPTOR_MOUTH_RELEASE_DEG,
   ADAPTOR_MOUTH_RELEASE_MM,
   ADAPTOR_MOUTH_STRAIGHT_MM,
+  ADAPTOR_SLOT_COUNT,
+  ADAPTOR_SLOT_LENGTH_MM,
+  ADAPTOR_SLOT_PITCH_MM,
+  ADAPTOR_SLOT_WIDTH_MM,
   ADAPTOR_SPIGOT_MM,
   ADAPTOR_STUB_MM,
   ADAPTOR_TAPER_MM,
@@ -39,10 +43,42 @@ function adaptorSpigotLenMm(socketMm: number): number {
 }
 
 /**
+ * Five oblong through-holes on the intermediate straight run.
+ * The middle one is on the crown. The others step off to each side by
+ * `ADAPTOR_SLOT_PITCH_MM` of outer arc. Each slot lies along the tube.
+ */
+function adaptorSlots(mouth: AdaptorMouth): Geom3 {
+  const yMid = (mouth.yBody0 + mouth.yBody1) / 2;
+  const endGap = (ADAPTOR_SLOT_LENGTH_MM - ADAPTOR_SLOT_WIDTH_MM) / 2;
+  const radius = ADAPTOR_SLOT_WIDTH_MM / 2;
+  const depth = mouth.bodyOuterR - mouth.bodyBoreR + 1.2;
+  const rMid = (mouth.bodyOuterR + mouth.bodyBoreR) / 2;
+  const step = ADAPTOR_SLOT_PITCH_MM / mouth.bodyOuterR;
+  const sides = [0];
+  for (let i = 1; i <= (ADAPTOR_SLOT_COUNT - 1) / 2; i += 1) sides.push(i, -i);
+  const cuts = sides.map((side) => {
+    const angle = side * step;
+    const radial: [number, number, number] = [Math.sin(angle), 0, Math.cos(angle)];
+    const at = (dy: number): [number, number, number] => [
+      radial[0] * rMid,
+      yMid + dy,
+      mouth.zBody + radial[2] * rMid,
+    ];
+    return hulls.hull(
+      aimedCylinder(radius, depth, at(-endGap), radial, 16),
+      aimedCylinder(radius, depth, at(endGap), radial, 16),
+    );
+  });
+  return booleans.union(cuts);
+}
+
+/**
  * Separate adaptor. A round spigot slips into the inlet and stays straight for
  * `ADAPTOR_STUB_MM` past the rim. An eccentric cone opens at one slope. It pauses
  * for `ADAPTOR_BODY_STRAIGHT_MM` at `ADAPTOR_BODY_ID_MM`, then continues at that
- * same slope up to `ADAPTOR_MOUTH_ID_MM`. `ADAPTOR_MOUTH_STRAIGHT_MM` continues
+ * same slope up to `ADAPTOR_MOUTH_ID_MM`. Five oblong slots pierce the straight
+ * run, one on the crown and the others `ADAPTOR_SLOT_PITCH_MM` apart around it.
+ * `ADAPTOR_MOUTH_STRAIGHT_MM` continues
  * that larger bore. Over the last `ADAPTOR_MOUTH_RELEASE_MM` the mouth opens
  * outward at `ADAPTOR_MOUTH_RELEASE_DEG`, bore and wall together. Up to that
  * station every circle is tangent to the same bottom plane (−Z), so that side
@@ -97,7 +133,10 @@ export function buildAdaptor(setup: Setup, segments: number): Geom3 {
   const mouthBoreR = largeBoreR + release * releaseTan;
   const boreOpening = aimedFrustum(largeBoreR, mouthBoreR, release, atMouth((yEnd + yRelease) / 2), dir, segs);
   const boreTip = aimedCylinder(mouthBoreR, 0.7, atMouth(yEnd - 0.15), dir, segs);
-  const tube = booleans.subtract(shell, booleans.union(boreSpigot, boreToBody, boreToMouth, boreOpening, boreTip));
+  const tube = booleans.subtract(
+    booleans.subtract(shell, booleans.union(boreSpigot, boreToBody, boreToMouth, boreOpening, boreTip)),
+    adaptorSlots(mouth),
+  );
   // Triangular fins on the lower sides, outside the inlet. The spigot stays a plain cylinder.
   // Feet share the distributor sole's plane, below the inlet underside.
   const zGround = z - socket.inletBoreR - DISTRIBUTOR_WALL_MM - SUPPORT_DROP_MM;

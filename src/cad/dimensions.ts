@@ -100,6 +100,15 @@ export const ADAPTOR_BODY_ID_MM = 29.8;
 /** Length of that intermediate straight run (mm). */
 export const ADAPTOR_BODY_STRAIGHT_MM = 20;
 
+/** Oblong slots through the intermediate straight run. */
+export const ADAPTOR_SLOT_COUNT = 5;
+/** Overall length of each slot, along the tube (mm). */
+export const ADAPTOR_SLOT_LENGTH_MM = 15;
+/** Width of each slot (mm). */
+export const ADAPTOR_SLOT_WIDTH_MM = 1;
+/** Arc between neighbouring slots, measured on the outside (mm). */
+export const ADAPTOR_SLOT_PITCH_MM = 10;
+
 /** Adaptor wall (mm). Same skin as the distributor. */
 export const ADAPTOR_WALL_MM = DISTRIBUTOR_WALL_MM;
 
