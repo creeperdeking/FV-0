@@ -205,3 +205,9 @@ export const DISTRIBUTOR_FIN_PITCH_MM = 20;
 
 /** How far a fin follows into the torus wall (mm). Kept under `DISTRIBUTOR_WALL_MM`. */
 export const DISTRIBUTOR_FIN_BITE_MM = 0.6;
+
+/**
+ * How far the inlet foot stops short of the mouth (mm).
+ * The last gusset stays inside the upper shell instead of reaching past it.
+ */
+export const DISTRIBUTOR_INLET_FOOT_INSET_MM = 6;

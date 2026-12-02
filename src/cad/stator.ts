@@ -14,6 +14,7 @@ import {
   DISTRIBUTOR_FIN_BITE_MM,
   DISTRIBUTOR_FIN_PITCH_MM,
   DISTRIBUTOR_FIN_THICK_MM,
+  DISTRIBUTOR_INLET_FOOT_INSET_MM,
   DISTRIBUTOR_INLET_BORE_MM,
   DISTRIBUTOR_SOLE_MM,
   SUPPORT_DROP_MM,
@@ -454,11 +455,12 @@ function inletGusset(halfW: number, halfH: number, zCenter: number, zGround: num
 }
 
 /**
- * Sole and fins under the inlet, from the torus ring out to the mouth.
+ * Sole and fins under the inlet, from the torus ring to short of the mouth.
  * The plate widens with the tube. Fins meet the lower wall and stop short of the bore.
  */
 function inletFootSupport(foot: InletFoot, zTubeCenter: number, zGround: number): Geom3 {
-  const span = foot.yCenter - foot.yMouth;
+  const yEnd = foot.yMouth + DISTRIBUTOR_INLET_FOOT_INSET_MM;
+  const span = Math.max(foot.yCenter - yEnd, DISTRIBUTOR_FIN_PITCH_MM);
   const gaps = Math.max(1, Math.round(span / DISTRIBUTOR_FIN_PITCH_MM));
   const step = span / gaps;
   const stations: number[] = [];
@@ -483,7 +485,7 @@ function inletFootSupport(foot: InletFoot, zTubeCenter: number, zGround: number)
 /**
  * Thin ring on the shared foot plane, and flat radial fins from that ring up
  * to the lower half of the torus. Fins in the inlet's wedge are left out;
- * the inlet has its own sole and gussets out to the mouth.
+ * the inlet has its own sole and gussets, stopping short of the mouth.
  */
 function distributorSupport(args: {
   majorR: number;

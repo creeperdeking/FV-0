@@ -133,8 +133,8 @@ export type { DistributorConeLayout };
 export const PART_REV = {
   disk: 2,
   diskWeigh: 1,
-  stator: 8,
-  distributor: 3,
+  stator: 9,
+  distributor: 4,
   adaptor: 18,
 } as const;
 
