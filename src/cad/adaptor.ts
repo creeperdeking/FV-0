@@ -41,10 +41,9 @@ function adaptorSpigotLenMm(socketMm: number): number {
 
 /**
  * Separate adaptor. A round spigot slips into the inlet and stays straight for
- * `ADAPTOR_STUB_MM` past the rim. An eccentric taper then opens to `ADAPTOR_BODY_ID_MM`,
- * and a straight run of
- * `ADAPTOR_BODY_STRAIGHT_MM` continues that bore. A neck of `ADAPTOR_NECK_MM`
- * opens it to `ADAPTOR_MOUTH_ID_MM`, and `ADAPTOR_MOUTH_STRAIGHT_MM` continues
+ * `ADAPTOR_STUB_MM` past the rim. An eccentric taper then opens to `ADAPTOR_BODY_ID_MM`
+ * and the neck of `ADAPTOR_NECK_MM` continues from that station up to
+ * `ADAPTOR_MOUTH_ID_MM`. `ADAPTOR_MOUTH_STRAIGHT_MM` continues
  * that larger bore. Over the last `ADAPTOR_MOUTH_RELEASE_MM` the mouth opens
  * outward at `ADAPTOR_MOUTH_RELEASE_DEG`, bore and wall together. Up to that
  * station every circle is tangent to the same bottom plane (−Z), so that side
@@ -109,16 +108,16 @@ export function buildAdaptor(setup: Setup, segments: number): Geom3 {
 }
 
 export type AdaptorMouth = {
-  /** Centre height of the reduced straight run. */
+  /** Centre height where the taper meets the neck, at `ADAPTOR_BODY_ID_MM`. */
   zBody: number;
   /** Centre height of the Ø32.8 mouth. */
   zLarge: number;
   yMouth: number;
   /** End of the straight spigot outside the distributor, start of the taper. */
   yStub: number;
-  /** End of the eccentric taper, start of the reduced straight run. */
+  /** End of the eccentric taper. Same station as `yNeck`. */
   yBell: number;
-  /** End of the reduced straight run, start of the expanding neck. */
+  /** Start of the expanding neck. Same station as `yBell`. */
   yNeck: number;
   /** End of the neck, start of the Ø32.8 straight mouth. */
   yLip: number;
@@ -132,9 +131,9 @@ export type AdaptorMouth = {
 };
 
 /**
- * Stations along the tube past the spigot. The eccentric taper opens to the
- * reduced straight run, a neck opens that to the mouth, and every circle shares
- * the spigot's bottom tangent so the piece sits flat.
+ * Stations along the tube past the spigot. The eccentric taper opens up to
+ * `ADAPTOR_BODY_ID_MM` and the neck continues from that station to the mouth.
+ * Every circle shares the spigot's bottom tangent so the piece sits flat.
  */
 export function adaptorMouthFrame(setup: Setup): AdaptorMouth {
   const socket = inletSocket(setup);

@@ -121,8 +121,11 @@ export const ADAPTOR_STUB_MM = 5;
  */
 export const ADAPTOR_TAPER_MM = 40;
 
-/** Straight run at `ADAPTOR_BODY_ID_MM` (mm), between the eccentric taper and the neck. */
-export const ADAPTOR_BODY_STRAIGHT_MM = 30;
+/**
+ * Straight run at `ADAPTOR_BODY_ID_MM` (mm), between the eccentric taper and the neck.
+ * Zero: the taper meets the neck.
+ */
+export const ADAPTOR_BODY_STRAIGHT_MM = 0;
 
 /**
  * Length of the neck that opens from `ADAPTOR_BODY_ID_MM` to `ADAPTOR_MOUTH_ID_MM` (mm).
