@@ -3,9 +3,7 @@ import { Button, Form } from "react-bootstrap";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import {
-  ADAPTOR_BODY_STRAIGHT_MM,
   ADAPTOR_MOUTH_STRAIGHT_MM,
-  ADAPTOR_NECK_MM,
   ADAPTOR_STUB_MM,
   ADAPTOR_TAPER_MM,
   INLET_EXTENSION_MM,
@@ -104,8 +102,6 @@ function sectionXzRangeMm(outerMm: number): { min: number; max: number } {
       INLET_FLARE_MM -
       ADAPTOR_STUB_MM -
       ADAPTOR_TAPER_MM -
-      ADAPTOR_BODY_STRAIGHT_MM -
-      ADAPTOR_NECK_MM -
       ADAPTOR_MOUTH_STRAIGHT_MM -
       5,
     max: rim + 5,

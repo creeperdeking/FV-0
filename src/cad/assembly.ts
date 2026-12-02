@@ -13,14 +13,11 @@ import { buildDisk, washerBayCount } from "./disk";
 import { buildDiskWeigh, diskWeighSpec } from "./diskWeigh";
 import { loadCachedSolid } from "./geometryCache";
 import {
-  ADAPTOR_BODY_ID_MM,
-  ADAPTOR_BODY_STRAIGHT_MM,
   ADAPTOR_FIT_RADIAL_MM,
   ADAPTOR_MOUTH_ID_MM,
   ADAPTOR_MOUTH_RELEASE_DEG,
   ADAPTOR_MOUTH_RELEASE_MM,
   ADAPTOR_MOUTH_STRAIGHT_MM,
-  ADAPTOR_NECK_MM,
   ADAPTOR_SPIGOT_MM,
   ADAPTOR_STUB_MM,
   ADAPTOR_TAPER_MM,
@@ -65,14 +62,11 @@ import {
 } from "./stator";
 
 export {
-  ADAPTOR_BODY_ID_MM,
-  ADAPTOR_BODY_STRAIGHT_MM,
   ADAPTOR_FIT_RADIAL_MM,
   ADAPTOR_MOUTH_ID_MM,
   ADAPTOR_MOUTH_RELEASE_DEG,
   ADAPTOR_MOUTH_RELEASE_MM,
   ADAPTOR_MOUTH_STRAIGHT_MM,
-  ADAPTOR_NECK_MM,
   ADAPTOR_SPIGOT_MM,
   ADAPTOR_STUB_MM,
   ADAPTOR_TAPER_MM,
@@ -124,7 +118,7 @@ export const PART_REV = {
   disk: 2,
   diskWeigh: 1,
   stator: 3,
-  adaptor: 9,
+  adaptor: 10,
 } as const;
 
 export type AssemblyPart = keyof typeof PART_REV;

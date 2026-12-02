@@ -7,8 +7,6 @@ import { booleans, extrusions, hulls, primitives, transforms } from "@jscad/mode
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
 import type { Setup } from "../physics";
 import {
-  ADAPTOR_BODY_ID_MM,
-  ADAPTOR_BODY_STRAIGHT_MM,
   ADAPTOR_FIN_BITE_MM,
   ADAPTOR_FIN_PITCH_MM,
   ADAPTOR_FIN_PLATE_MM,
@@ -19,7 +17,6 @@ import {
   ADAPTOR_MOUTH_RELEASE_DEG,
   ADAPTOR_MOUTH_RELEASE_MM,
   ADAPTOR_MOUTH_STRAIGHT_MM,
-  ADAPTOR_NECK_MM,
   ADAPTOR_SPIGOT_MM,
   ADAPTOR_STUB_MM,
   ADAPTOR_TAPER_MM,
@@ -41,9 +38,8 @@ function adaptorSpigotLenMm(socketMm: number): number {
 
 /**
  * Separate adaptor. A round spigot slips into the inlet and stays straight for
- * `ADAPTOR_STUB_MM` past the rim. An eccentric taper then opens to `ADAPTOR_BODY_ID_MM`
- * and the neck of `ADAPTOR_NECK_MM` continues from that station up to
- * `ADAPTOR_MOUTH_ID_MM`. `ADAPTOR_MOUTH_STRAIGHT_MM` continues
+ * `ADAPTOR_STUB_MM` past the rim. One eccentric cone then opens, at a constant
+ * slope, up to `ADAPTOR_MOUTH_ID_MM`. `ADAPTOR_MOUTH_STRAIGHT_MM` continues
  * that larger bore. Over the last `ADAPTOR_MOUTH_RELEASE_MM` the mouth opens
  * outward at `ADAPTOR_MOUTH_RELEASE_DEG`, bore and wall together. Up to that
  * station every circle is tangent to the same bottom plane (−Z), so that side
@@ -53,7 +49,7 @@ export function buildAdaptor(setup: Setup, segments: number): Geom3 {
   const socket = inletSocket(setup);
   const mouth = adaptorMouthFrame(setup);
   const wall = ADAPTOR_WALL_MM;
-  const { fitR, bodyBoreR, bodyOuterR, zBody, largeBoreR, largeOuterR, zLarge, yMouth, yStub, yBell, yNeck, yLip, yEnd } = mouth;
+  const { fitR, largeBoreR, largeOuterR, zLarge, yMouth, yStub, yLip, yEnd } = mouth;
   const smallBoreR = fitR - wall;
   const z = socket.z;
   const segs = Math.max(48, segments);
@@ -72,92 +68,68 @@ export function buildAdaptor(setup: Setup, segments: number): Geom3 {
   // Spigot stays a true cylinder through the inlet and for `ADAPTOR_STUB_MM` past the rim.
   // The hull starts at the end of that stub, so the taper cannot swell back into the distributor.
   const spigot = span(fitR, yTip, yStub - 0.2, z);
-  const bodyRun = hulls.hull(
+  // One hull from the stub to the mouth, so the cone has a single slope.
+  const cone = hulls.hull(
     span(fitR, yStub - 0.35, yStub + 0.05, z),
-    span(bodyOuterR, yNeck, yBell + 0.4, zBody),
-  );
-  const neck = hulls.hull(
-    span(bodyOuterR, yNeck - 0.35, yNeck + 0.15, zBody),
     span(largeOuterR, yRelease - 0.3, yLip + 0.4, zLarge),
   );
   const mouthOuterR = largeOuterR + release * releaseTan;
   const opening = aimedFrustum(largeOuterR, mouthOuterR, release, atMouth((yEnd + yRelease) / 2), dir, segs);
-  const shell = booleans.union(spigot, bodyRun, neck, opening);
+  const shell = booleans.union(spigot, cone, opening);
   // Bore is a union, not one hull: hulling the mouth back to the spigot tip would cone the spigot open.
   const boreSpigot = span(smallBoreR, yTip + 0.45, yStub - 0.25, z);
-  const boreBody = hulls.hull(
+  const boreCone = hulls.hull(
     span(smallBoreR, yStub - 0.4, yStub + 0.05, z),
-    span(bodyBoreR, yNeck - 0.2, yBell + 0.2, zBody),
-  );
-  const boreNeck = hulls.hull(
-    span(bodyBoreR, yNeck - 0.45, yNeck + 0.1, zBody),
     span(largeBoreR, yRelease - 0.35, yLip + 0.2, zLarge),
   );
   const mouthBoreR = largeBoreR + release * releaseTan;
   const boreOpening = aimedFrustum(largeBoreR, mouthBoreR, release, atMouth((yEnd + yRelease) / 2), dir, segs);
   const boreTip = aimedCylinder(mouthBoreR, 0.7, atMouth(yEnd - 0.15), dir, segs);
-  const tube = booleans.subtract(shell, booleans.union(boreSpigot, boreBody, boreNeck, boreOpening, boreTip));
+  const tube = booleans.subtract(shell, booleans.union(boreSpigot, boreCone, boreOpening, boreTip));
   // Triangular fins on the lower sides, outside the inlet. The spigot stays a plain cylinder.
   // Feet share the distributor sole's plane, below the inlet underside.
   const zGround = z - socket.inletBoreR - DISTRIBUTOR_WALL_MM - SUPPORT_DROP_MM;
   const withFeet = booleans.union(
     tube,
-    adaptorFins({ yStub, yBell, yNeck, yLip, yEnd, fitR, bodyOuterR, largeOuterR, zBottom: z - fitR, zGround }),
+    adaptorFins({ yStub, yLip, yEnd, fitR, largeOuterR, zBottom: z - fitR, zGround }),
   );
   return withFeet;
 }
 
 export type AdaptorMouth = {
-  /** Centre height where the taper meets the neck, at `ADAPTOR_BODY_ID_MM`. */
-  zBody: number;
   /** Centre height of the Ø32.8 mouth. */
   zLarge: number;
   yMouth: number;
-  /** End of the straight spigot outside the distributor, start of the taper. */
+  /** End of the straight spigot outside the distributor, start of the cone. */
   yStub: number;
-  /** End of the eccentric taper. Same station as `yNeck`. */
-  yBell: number;
-  /** Start of the expanding neck. Same station as `yBell`. */
-  yNeck: number;
-  /** End of the neck, start of the Ø32.8 straight mouth. */
+  /** End of the cone, start of the Ø32.8 straight mouth. */
   yLip: number;
   /** Open end of the Ø32.8 mouth. */
   yEnd: number;
-  bodyBoreR: number;
-  bodyOuterR: number;
   largeBoreR: number;
   largeOuterR: number;
   fitR: number;
 };
 
 /**
- * Stations along the tube past the spigot. The eccentric taper opens up to
- * `ADAPTOR_BODY_ID_MM` and the neck continues from that station to the mouth.
- * Every circle shares the spigot's bottom tangent so the piece sits flat.
+ * Stations along the tube past the spigot. One eccentric cone runs from the
+ * stub to the mouth, and every circle shares the spigot's bottom tangent so
+ * the piece sits flat.
  */
 export function adaptorMouthFrame(setup: Setup): AdaptorMouth {
   const socket = inletSocket(setup);
-  const bodyBoreR = ADAPTOR_BODY_ID_MM / 2;
-  const bodyOuterR = bodyBoreR + ADAPTOR_WALL_MM;
   const largeBoreR = ADAPTOR_MOUTH_ID_MM / 2;
   const largeOuterR = largeBoreR + ADAPTOR_WALL_MM;
   const fitR = socket.inletBoreR - ADAPTOR_FIT_RADIAL_MM;
   const yStub = socket.yMouth - ADAPTOR_STUB_MM;
-  const yBell = yStub - ADAPTOR_TAPER_MM;
-  const yNeck = yBell - ADAPTOR_BODY_STRAIGHT_MM;
-  const yLip = yNeck - ADAPTOR_NECK_MM;
+  const yLip = yStub - ADAPTOR_TAPER_MM;
   const bottom = socket.z - fitR;
   return {
-    zBody: bottom + bodyOuterR,
     zLarge: bottom + largeOuterR,
     yMouth: socket.yMouth,
     yStub,
-    yBell,
-    yNeck,
     yLip,
     yEnd: yLip - ADAPTOR_MOUTH_STRAIGHT_MM,
-    bodyBoreR,
-    bodyOuterR,
     largeBoreR,
     largeOuterR,
     fitR,
@@ -165,19 +137,15 @@ export function adaptorMouthFrame(setup: Setup): AdaptorMouth {
 }
 
 /**
- * Outer radius at station y. Both ends of the eccentric tube are tangent to the
- * same bottom plane, so a station between them is the circle interpolated between
- * those two radii.
+ * Outer radius at station y. The cone grows in a straight line from the stub
+ * to the mouth, and both circles stay tangent to the same bottom plane.
  */
 function adaptorOuterRadiusAt(
   y: number,
-  yMouth: number,
-  yBell: number,
-  yNeck: number,
+  yStub: number,
   yLip: number,
   yEnd: number,
   fitR: number,
-  bodyOuterR: number,
   largeOuterR: number,
 ): number {
   const release = Math.min(ADAPTOR_MOUTH_RELEASE_MM, Math.max(0.8, yLip - yEnd - 1));
@@ -187,15 +155,10 @@ function adaptorOuterRadiusAt(
     return largeOuterR + grown;
   }
   if (y <= yLip) return largeOuterR;
-  if (y <= yNeck) {
-    const span = yNeck - yLip;
-    const t = span <= 0 ? 1 : (yNeck - y) / span;
-    return bodyOuterR + t * (largeOuterR - bodyOuterR);
-  }
-  if (y <= yBell) return bodyOuterR;
-  const span = yMouth - yBell;
-  const t = span <= 0 ? 1 : Math.min(1, Math.max(0, (yMouth - y) / span));
-  return fitR + t * (bodyOuterR - fitR);
+  if (y >= yStub) return fitR;
+  const span = yStub - yLip;
+  const t = span <= 0 ? 1 : (yStub - y) / span;
+  return fitR + t * (largeOuterR - fitR);
 }
 
 const FIN_CURVE_STEPS = 16;
@@ -229,17 +192,14 @@ function sideFin(y: number, radius: number, zBottom: number, zGround: number, si
  */
 function adaptorFins(args: {
   yStub: number;
-  yBell: number;
-  yNeck: number;
   yLip: number;
   yEnd: number;
   fitR: number;
-  bodyOuterR: number;
   largeOuterR: number;
   zBottom: number;
   zGround: number;
 }): Geom3 {
-  const { yStub, yBell, yNeck, yLip, yEnd, fitR, bodyOuterR, largeOuterR, zBottom, zGround } = args;
+  const { yStub, yLip, yEnd, fitR, largeOuterR, zBottom, zGround } = args;
   const margin = ADAPTOR_FIN_THICK_MM / 2 + 0.4;
   const y0 = yStub - margin;
   const y1 = yEnd + margin;
@@ -250,7 +210,7 @@ function adaptorFins(args: {
   const pads: Geom3[] = [];
   for (let i = 0; i <= gaps; i += 1) {
     const y = y0 - i * step;
-    const radius = adaptorOuterRadiusAt(y, yStub, yBell, yNeck, yLip, yEnd, fitR, bodyOuterR, largeOuterR);
+    const radius = adaptorOuterRadiusAt(y, yStub, yLip, yEnd, fitR, largeOuterR);
     // The release is a cone about the mouth centre, so its bottom drops below the shared tangent.
     const zFoot = radius > largeOuterR ? zBottom + largeOuterR - radius : zBottom;
     parts.push(sideFin(y, radius, zFoot, zGround, 1));
@@ -262,8 +222,7 @@ function adaptorFins(args: {
       }),
     );
   }
-  // Each span follows the fins beside it. One hull of every pad would bridge the neck
-  // and make the plate wider than the reduced run.
+  // Each span follows the fins beside it, so the plate widens with the cone.
   for (let i = 0; i < pads.length - 1; i += 1) parts.push(hulls.hull(pads[i]!, pads[i + 1]!));
   return booleans.union(parts);
 }
