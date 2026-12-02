@@ -59,8 +59,9 @@ export const DISTRIBUTOR_BORE_MM = 15;
 export const DISTRIBUTOR_WALL_MM = 1;
 
 /**
- * Inlet bore (mm). 3 mm larger than the torus bore, so the adaptor has a socket
- * and the hole can step down to `DISTRIBUTOR_BORE_MM` outside the torus.
+ * Inlet bore (mm). 3 mm larger than the torus bore, so the hole can step down
+ * to `DISTRIBUTOR_BORE_MM` outside the torus. One of those millimetres is
+ * clearance around the adaptor spigot, which keeps its own diameter.
  * The wall stays `DISTRIBUTOR_WALL_MM`, which leaves the inlet shell 1.5 mm
  * outside the torus tube.
  */
@@ -112,8 +113,11 @@ export const ADAPTOR_SLOT_PITCH_MM = 10;
 /** Adaptor wall (mm). Same skin as the distributor. */
 export const ADAPTOR_WALL_MM = DISTRIBUTOR_WALL_MM;
 
-/** Radial slip clearance between the adaptor spigot and the inlet bore (mm). */
-export const ADAPTOR_FIT_RADIAL_MM = 0.2;
+/**
+ * Outside diameter of the adaptor spigot (mm).
+ * It does not follow the inlet bore. The inlet is larger, and the difference is clearance.
+ */
+export const ADAPTOR_SPIGOT_OD_MM = 16.6;
 
 /**
  * How far inside the inlet mouth the socket starts opening away from the adaptor (mm).

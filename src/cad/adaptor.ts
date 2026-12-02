@@ -14,7 +14,7 @@ import {
   ADAPTOR_FIN_PLATE_MM,
   ADAPTOR_FIN_REACH_MM,
   ADAPTOR_FIN_THICK_MM,
-  ADAPTOR_FIT_RADIAL_MM,
+  ADAPTOR_SPIGOT_OD_MM,
   ADAPTOR_MOUTH_ID_MM,
   ADAPTOR_MOUTH_RELEASE_DEG,
   ADAPTOR_MOUTH_RELEASE_MM,
@@ -181,7 +181,7 @@ export function adaptorMouthFrame(setup: Setup): AdaptorMouth {
   const largeOuterR = largeBoreR + ADAPTOR_WALL_MM;
   const bodyBoreR = ADAPTOR_BODY_ID_MM / 2;
   const bodyOuterR = bodyBoreR + ADAPTOR_WALL_MM;
-  const fitR = socket.inletBoreR - ADAPTOR_FIT_RADIAL_MM;
+  const fitR = ADAPTOR_SPIGOT_OD_MM / 2;
   const yStub = socket.yMouth - ADAPTOR_STUB_MM;
   const growth = Math.max(largeOuterR - fitR, 1e-6);
   const yBody0 = yStub - (ADAPTOR_TAPER_MM * (bodyOuterR - fitR)) / growth;
