@@ -1,8 +1,11 @@
 /**
- * Fused stator plate, underside ribs, and distributor plenum (torus, orifice cones, inlet).
- * The inlet socket is the surface the adaptor spigot fits, so both pieces read it from here.
+ * Stator plate, underside ribs, and distributor plenum (torus, orifice cones, inlet).
+ * The plenum is cut on the horizontal plane through the middle of the torus, so it
+ * prints as an upper piece (plate, ribs, cones, top of the tube) and a lower piece
+ * (bottom of the tube, fins, and sole). The inlet socket is the surface the adaptor
+ * spigot fits, so both pieces read it from here.
  */
-import { booleans, extrusions, hulls, primitives, transforms } from "@jscad/modeling";
+import { booleans, extrusions, hulls, measurements, primitives, transforms } from "@jscad/modeling";
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
 import type { Setup } from "../physics";
 import {
@@ -216,6 +219,11 @@ export type InletSocket = {
   yStep: number;
   inletBoreR: number;
 };
+
+/** Height of the horizontal cut through the middle of the torus tube (mm). */
+export function distributorSplitZMm(setup: Setup): number {
+  return inletSocket(setup).z;
+}
 
 /** Mouth and step of the enlarged inlet bore. The stator inlet cut uses the same step. */
 export function inletSocket(setup: Setup): InletSocket {
@@ -644,4 +652,33 @@ export async function buildStator(args: {
   await yieldToUi();
 
   return body;
+}
+
+export type DistributorHalves = {
+  /** Plate, ribs, cones, and everything on or above the torus centre. */
+  upper: Geom3;
+  /** Fins, sole, and everything on or below the torus centre. */
+  lower: Geom3;
+};
+
+/**
+ * Cut a fused stator/distributor on the XY plane through the torus centre.
+ * Each half keeps the face on that plane, so the two prints meet when stacked.
+ */
+export function cutDistributorHalves(solid: Geom3, zCut: number): DistributorHalves {
+  const bounds = measurements.measureBoundingBox(solid);
+  const pad = 2;
+  const x0 = bounds[0][0] - pad;
+  const x1 = bounds[1][0] + pad;
+  const y0 = bounds[0][1] - pad;
+  const y1 = bounds[1][1] + pad;
+  const slab = (z0: number, z1: number) =>
+    primitives.cuboid({
+      size: [x1 - x0, y1 - y0, Math.max(z1 - z0, 0.05)],
+      center: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2],
+    });
+  return {
+    upper: booleans.intersect(solid, slab(zCut, bounds[1][2] + pad)),
+    lower: booleans.intersect(solid, slab(bounds[0][2] - pad, zCut)),
+  };
 }

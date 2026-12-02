@@ -5,13 +5,14 @@ import {
   buildAdaptorForExport,
   buildDiskForExport,
   buildDiskWeighForExport,
+  buildDistributorForExport,
   buildStatorForExport,
   exportFaceSegmentsForSetup,
   previewSegmentsForSetup,
   STL_FORM_ERROR_MM,
 } from "./assembly";
 
-export type StlPart = "disk" | "diskWeigh" | "stator" | "adaptor";
+export type StlPart = "disk" | "diskWeigh" | "stator" | "distributor" | "adaptor";
 
 function downloadBlob(filename: string, data: BlobPart, mime: string): void {
   const blob = new Blob([data], { type: mime });
@@ -75,8 +76,10 @@ export async function exportPartStl(
       : part === "diskWeigh"
         ? await buildDiskWeighForExport(exportArgs)
         : part === "stator"
-        ? await buildStatorForExport(exportArgs)
-        : buildAdaptorForExport(exportArgs);
+          ? await buildStatorForExport(exportArgs)
+          : part === "distributor"
+            ? await buildDistributorForExport(exportArgs)
+            : buildAdaptorForExport(exportArgs);
 
   onProgress?.({ phase: "serializing", faceSegments, bodySegments });
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -87,8 +90,10 @@ export async function exportPartStl(
       : part === "diskWeigh"
         ? "fv0-disk-weigh"
         : part === "stator"
-        ? "fv0-stator-distributor"
-        : "fv0-adaptor";
+          ? "fv0-stator-upper"
+          : part === "distributor"
+            ? "fv0-distributor-lower"
+            : "fv0-adaptor";
   downloadBlob(`${name}-face${faceSegments}seg.stl`, buffer, "application/sla");
   onProgress?.({ phase: "done", faceSegments, bodySegments });
   return { faceSegments, bodySegments, formErrorUm };

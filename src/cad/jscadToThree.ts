@@ -29,13 +29,16 @@ export function geom3ToBufferGeometry(solid: Geom3): THREE.BufferGeometry {
   return geometry;
 }
 
-export function meshFromGeom3(solid: Geom3, color: number, roughness = 0.6): THREE.Mesh {
+export function meshFromGeom3(solid: Geom3, color: number, roughness = 0.6, polygonOffset = false): THREE.Mesh {
   const geometry = geom3ToBufferGeometry(solid);
   const material = new THREE.MeshStandardMaterial({
     color,
     roughness,
     metalness: 0.04,
     side: THREE.DoubleSide,
+    polygonOffset,
+    polygonOffsetFactor: polygonOffset ? 1 : 0,
+    polygonOffsetUnits: polygonOffset ? 1 : 0,
   });
   return new THREE.Mesh(geometry, material);
 }

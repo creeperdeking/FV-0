@@ -24,13 +24,14 @@ import { meshFromGeom3 } from "../cad/jscadToThree";
 import { exportPartStl, type StlPart } from "../cad/stlExport";
 import type { Setup } from "../physics";
 
-const PART_KEYS = ["disk", "diskWeigh", "stator", "adaptor"] as const;
+const PART_KEYS = ["disk", "diskWeigh", "stator", "distributor", "adaptor"] as const;
 type PartKey = (typeof PART_KEYS)[number];
 
 const PART_LABELS: Record<PartKey, string> = {
   disk: "Disk",
   diskWeigh: "Disk weight",
-  stator: "Stator + distributor",
+  stator: "Upper half",
+  distributor: "Lower half",
   adaptor: "Adaptor",
 };
 
@@ -38,6 +39,7 @@ const DEFAULT_VISIBLE: Record<PartKey, boolean> = {
   disk: true,
   diskWeigh: true,
   stator: true,
+  distributor: true,
   adaptor: true,
 };
 
@@ -477,8 +479,9 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
       });
       if (cancel || !view.current) return;
 
-      const parts: { key: PartKey; solid: typeof solids.disk; color: number; roughness: number }[] = [
+      const parts: { key: PartKey; solid: typeof solids.disk; color: number; roughness: number; offset?: boolean }[] = [
         { key: "stator", solid: solids.stator, color: 0x5f6f82, roughness: 0.55 },
+        { key: "distributor", solid: solids.distributor, color: 0x8a7560, roughness: 0.55, offset: true },
         { key: "disk", solid: solids.disk, color: 0xd4a24c, roughness: 0.62 },
         { key: "diskWeigh", solid: solids.diskWeigh, color: 0x3e4c59, roughness: 0.55 },
         { key: "adaptor", solid: solids.adaptor, color: 0x4f7d6d, roughness: 0.5 },
@@ -491,7 +494,7 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
           live.content.remove(existing);
           disposeObject(existing);
         }
-        const mesh = meshFromGeom3(part.solid, part.color, part.roughness);
+        const mesh = meshFromGeom3(part.solid, part.color, part.roughness, part.offset);
         mesh.name = part.key;
         mesh.visible = shown[part.key];
         live.content.add(mesh);
@@ -646,9 +649,18 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
           size="sm"
           onClick={() => void downloadStl("stator")}
           disabled={building || !!exporting}
-          title={`Contact plate at ${faceSegs} seg (≤${STL_FORM_ERROR_MM * 1e3} µm); ribs/torus/cones at ${bodySegs} seg`}
+          title={`Upper half: contact plate at ${faceSegs} seg (≤${STL_FORM_ERROR_MM * 1e3} µm); ribs, torus, and cones at ${bodySegs} seg`}
         >
-          {exporting === "stator" ? "Exporting stator…" : "Download stator STL"}
+          {exporting === "stator" ? "Exporting upper…" : "Download upper STL"}
+        </Button>
+        <Button
+          variant="outline-dark"
+          size="sm"
+          onClick={() => void downloadStl("distributor")}
+          disabled={building || !!exporting}
+          title="Lower half of the distributor, cut through the middle of the torus"
+        >
+          {exporting === "distributor" ? "Exporting lower…" : "Download lower STL"}
         </Button>
         <Button
           variant="outline-dark"

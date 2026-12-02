@@ -3,7 +3,7 @@
  * Solids are Z-up; convert with jscadToThree for the viewer.
  *
  * Each piece is built in its own module: `disk.ts`, `diskWeigh.ts`, `stator.ts`
- * (plate and distributor), and `adaptor.ts`.
+ * (plate and the two distributor halves), and `adaptor.ts`.
  * Shared flying-face geometry lives in `shape.ts`.
  */
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
@@ -11,7 +11,7 @@ import type { Setup } from "../physics";
 import { buildAdaptor } from "./adaptor";
 import { buildDisk, washerBayCount } from "./disk";
 import { buildDiskWeigh, diskWeighSpec } from "./diskWeigh";
-import { loadCachedSolid } from "./geometryCache";
+import { loadCachedSolid, stableJson } from "./geometryCache";
 import {
   ADAPTOR_BODY_ID_MM,
   ADAPTOR_BODY_STRAIGHT_MM,
@@ -55,16 +55,19 @@ import {
 import { lipToLipRiseMm, statorFaceProfile, yieldToUi, zOnProfile } from "./shape";
 import {
   buildStator,
+  cutDistributorHalves,
   distributorConeAngleDeg,
   distributorConeLayout,
   distributorConeLayoutAtHeight,
   distributorGroundZMm,
   distributorInletLenMm,
+  distributorSplitZMm,
   distributorTipHeightMm,
   orificeTheta,
   statorRibCount,
   statorRibTheta,
   type DistributorConeLayout,
+  type DistributorHalves,
 } from "./stator";
 
 export {
@@ -115,6 +118,7 @@ export {
   distributorConeLayoutAtHeight,
   distributorGroundZMm,
   distributorInletLenMm,
+  distributorSplitZMm,
   distributorTipHeightMm,
   orificeTheta,
   statorRibCount,
@@ -129,14 +133,15 @@ export type { DistributorConeLayout };
 export const PART_REV = {
   disk: 2,
   diskWeigh: 1,
-  stator: 5,
+  stator: 6,
+  distributor: 1,
   adaptor: 16,
 } as const;
 
 export type AssemblyPart = keyof typeof PART_REV;
 
 /** Joined piece versions. The viewer reloads when any piece version changes. */
-export const CAD_GEOMETRY_REV = `${PART_REV.disk}.${PART_REV.diskWeigh}.${PART_REV.stator}.${PART_REV.adaptor}`;
+export const CAD_GEOMETRY_REV = `${PART_REV.disk}.${PART_REV.diskWeigh}.${PART_REV.stator}.${PART_REV.distributor}.${PART_REV.adaptor}`;
 
 /** Setup fields the hovering disk actually reads. Other setup edits leave it cached. */
 const DISK_SETUP = [
@@ -231,8 +236,10 @@ export type AssemblySolids = {
   disk: Geom3;
   /** Resin ring with a leg in each washer bay. Drops onto the disk from above. */
   diskWeigh: Geom3;
-  /** Fused stator plate, underside ribs, and distributor plenum. */
+  /** Upper print: plate, ribs, cones, and the top of the torus and inlet. */
   stator: Geom3;
+  /** Lower print: bottom of the torus and inlet, fins, and sole. */
+  distributor: Geom3;
   /** Eccentric supply tube, with side fins and feet. */
   adaptor: Geom3;
 };
@@ -253,6 +260,9 @@ function cachedPart(
 ): Promise<{ solid: Geom3; source: "memory" | "browser" | "built" }> {
   return loadCachedSolid(part, PART_REV[part], inputs, build);
 }
+
+/** Lower half produced while the upper half is built, so the fused solid is cut once. */
+const distributorLowerByKey = new Map<string, Geom3>();
 
 /** Build assembly solids. Each piece is reused until its version or its own inputs change. */
 export async function getCachedAssembly(params: AssemblyParams): Promise<AssemblySolids> {
@@ -276,12 +286,28 @@ export async function buildAssembly(params: AssemblyParams): Promise<AssemblySol
   );
   if (diskWeigh.source === "built") await yieldToUi();
 
-  const stator = await cachedPart(
-    "stator",
-    { ...pickedSetup(setup, STATOR_SETUP), orificeMm, washerMm, segments },
-    () => buildStator({ setup, orificeMm, washerMm, bodySegments: segments }),
-  );
+  const statorInputs = { ...pickedSetup(setup, STATOR_SETUP), orificeMm, washerMm, segments };
+  const halfKey = `${PART_REV.stator}:${stableJson(statorInputs)}`;
+  const stator = await cachedPart("stator", statorInputs, async () => {
+    const fused = await buildStator({ setup, orificeMm, washerMm, bodySegments: segments });
+    const halves = cutDistributorHalves(fused, distributorSplitZMm(setup));
+    distributorLowerByKey.set(halfKey, halves.lower);
+    return halves.upper;
+  });
   if (stator.source === "built") await yieldToUi();
+
+  const distributor = await cachedPart(
+    "distributor",
+    { ...statorInputs, statorRev: PART_REV.stator },
+    async () => {
+      const stashed = distributorLowerByKey.get(halfKey);
+      if (stashed) return stashed;
+      const fused = await buildStator({ setup, orificeMm, washerMm, bodySegments: segments });
+      return cutDistributorHalves(fused, distributorSplitZMm(setup)).lower;
+    },
+  );
+  distributorLowerByKey.delete(halfKey);
+  if (distributor.source === "built") await yieldToUi();
 
   const socket = { ...pickedSetup(setup, SOCKET_SETUP), segments };
   const adaptor = await cachedPart("adaptor", socket, () => buildAdaptor(setup, segments));
@@ -290,6 +316,7 @@ export async function buildAssembly(params: AssemblyParams): Promise<AssemblySol
     disk: disk.solid,
     diskWeigh: diskWeigh.solid,
     stator: stator.solid,
+    distributor: distributor.solid,
     adaptor: adaptor.solid,
   };
 }
@@ -311,19 +338,48 @@ export async function buildDiskWeighForExport(
   return buildDiskWeigh(params.setup, 0, params.washerMm, bodySegments);
 }
 
-/** STL stator: high-res contact plate only; ribs/torus/cones at preview resolution. */
-export async function buildStatorForExport(
-  params: Omit<AssemblyParams, "gapMm" | "segments"> & { faceSegments?: number; bodySegments?: number },
-): Promise<Geom3> {
+type ExportHalfParams = Omit<AssemblyParams, "gapMm" | "segments"> & { faceSegments?: number; bodySegments?: number };
+
+/** Last export cut, so downloading the other half does not rebuild the fused solid. */
+let exportHalvesJob: { key: string; pending: Promise<DistributorHalves> } | null = null;
+
+function exportDistributorHalves(params: ExportHalfParams): Promise<DistributorHalves> {
   const bodySegments = params.bodySegments ?? previewSegmentsForSetup(params.setup);
   const faceSegments = params.faceSegments ?? exportFaceSegmentsForSetup(params.setup);
-  return buildStator({
+  const key = stableJson({
     setup: params.setup,
     orificeMm: params.orificeMm,
     washerMm: params.washerMm,
     bodySegments,
     faceSegments,
+    rev: PART_REV.stator,
   });
+  if (exportHalvesJob?.key === key) return exportHalvesJob.pending;
+  const pending = (async () => {
+    const fused = await buildStator({
+      setup: params.setup,
+      orificeMm: params.orificeMm,
+      washerMm: params.washerMm,
+      bodySegments,
+      faceSegments,
+    });
+    return cutDistributorHalves(fused, distributorSplitZMm(params.setup));
+  })();
+  exportHalvesJob = { key, pending };
+  void pending.catch(() => {
+    if (exportHalvesJob?.pending === pending) exportHalvesJob = null;
+  });
+  return pending;
+}
+
+/** STL upper half: high-res contact plate; ribs, torus, and cones at preview resolution. */
+export async function buildStatorForExport(params: ExportHalfParams): Promise<Geom3> {
+  return (await exportDistributorHalves(params)).upper;
+}
+
+/** STL lower half of the distributor, cut on the torus centre plane. */
+export async function buildDistributorForExport(params: ExportHalfParams): Promise<Geom3> {
+  return (await exportDistributorHalves(params)).lower;
 }
 
 /** STL adaptor. Roundness follows the mouth, not the contact-face segment count. */
