@@ -15,7 +15,6 @@ When an edit changes a piece's solid — its builder, a boolean, or a constant t
 | `diskWeigh` | `src/cad/diskWeigh.ts` |
 | `stator` | `src/cad/stator.ts` |
 | `adaptor` | `src/cad/adaptor.ts` |
-| `bleedPlug`, `bleedCap` | `src/cad/bleed.ts` — bump each one whose solid changed |
 
 `src/cad/shape.ts` and `src/cad/dimensions.ts` are shared. Bump every piece whose resulting solid is different.
 

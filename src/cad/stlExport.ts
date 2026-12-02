@@ -3,8 +3,6 @@ import type { Geom3 } from "@jscad/modeling/src/geometries/types";
 import type { Setup } from "../physics";
 import {
   buildAdaptorForExport,
-  buildBleedCapForExport,
-  buildBleedPlugForExport,
   buildDiskForExport,
   buildDiskWeighForExport,
   buildStatorForExport,
@@ -13,7 +11,7 @@ import {
   STL_FORM_ERROR_MM,
 } from "./assembly";
 
-export type StlPart = "disk" | "diskWeigh" | "stator" | "adaptor" | "bleedPlug" | "bleedCap";
+export type StlPart = "disk" | "diskWeigh" | "stator" | "adaptor";
 
 function downloadBlob(filename: string, data: BlobPart, mime: string): void {
   const blob = new Blob([data], { type: mime });
@@ -78,11 +76,7 @@ export async function exportPartStl(
         ? await buildDiskWeighForExport(exportArgs)
         : part === "stator"
         ? await buildStatorForExport(exportArgs)
-        : part === "adaptor"
-          ? buildAdaptorForExport(exportArgs)
-          : part === "bleedPlug"
-            ? buildBleedPlugForExport(exportArgs)
-            : buildBleedCapForExport(exportArgs);
+        : buildAdaptorForExport(exportArgs);
 
   onProgress?.({ phase: "serializing", faceSegments, bodySegments });
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -94,11 +88,7 @@ export async function exportPartStl(
         ? "fv0-disk-weigh"
         : part === "stator"
         ? "fv0-stator-distributor"
-        : part === "adaptor"
-          ? "fv0-adaptor"
-          : part === "bleedPlug"
-            ? "fv0-bleed-plug"
-            : "fv0-bleed-cap";
+        : "fv0-adaptor";
   downloadBlob(`${name}-face${faceSegments}seg.stl`, buffer, "application/sla");
   onProgress?.({ phase: "done", faceSegments, bodySegments });
   return { faceSegments, bodySegments, formErrorUm };

@@ -24,7 +24,7 @@ import { meshFromGeom3 } from "../cad/jscadToThree";
 import { exportPartStl, type StlPart } from "../cad/stlExport";
 import type { Setup } from "../physics";
 
-const PART_KEYS = ["disk", "diskWeigh", "stator", "adaptor", "bleedPlug", "bleedCap"] as const;
+const PART_KEYS = ["disk", "diskWeigh", "stator", "adaptor"] as const;
 type PartKey = (typeof PART_KEYS)[number];
 
 const PART_LABELS: Record<PartKey, string> = {
@@ -32,8 +32,6 @@ const PART_LABELS: Record<PartKey, string> = {
   diskWeigh: "Disk weight",
   stator: "Stator + distributor",
   adaptor: "Adaptor",
-  bleedPlug: "Bleed plug",
-  bleedCap: "Bleed cap",
 };
 
 const DEFAULT_VISIBLE: Record<PartKey, boolean> = {
@@ -41,8 +39,6 @@ const DEFAULT_VISIBLE: Record<PartKey, boolean> = {
   diskWeigh: true,
   stator: true,
   adaptor: true,
-  bleedPlug: true,
-  bleedCap: true,
 };
 
 const PART_VISIBILITY_KEY = "fv0-cad-parts-visible";
@@ -486,8 +482,6 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
         { key: "disk", solid: solids.disk, color: 0xd4a24c, roughness: 0.62 },
         { key: "diskWeigh", solid: solids.diskWeigh, color: 0x3e4c59, roughness: 0.55 },
         { key: "adaptor", solid: solids.adaptor, color: 0x4f7d6d, roughness: 0.5 },
-        { key: "bleedPlug", solid: solids.bleedPlug, color: 0xd08a3a, roughness: 0.45 },
-        { key: "bleedCap", solid: solids.bleedCap, color: 0xdec27a, roughness: 0.45 },
       ];
       const shown = visibleRef.current;
       for (const part of parts) {
@@ -664,24 +658,6 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
           title="Eccentric inlet adaptor"
         >
           {exporting === "adaptor" ? "Exporting adaptor…" : "Download adaptor STL"}
-        </Button>
-        <Button
-          variant="outline-dark"
-          size="sm"
-          onClick={() => void downloadStl("bleedPlug")}
-          disabled={building || !!exporting}
-          title="Cone plug. Slide an M3 nut into the side pocket before fitting it."
-        >
-          {exporting === "bleedPlug" ? "Exporting plug…" : "Download bleed plug STL"}
-        </Button>
-        <Button
-          variant="outline-dark"
-          size="sm"
-          onClick={() => void downloadStl("bleedCap")}
-          disabled={building || !!exporting}
-          title="Bayonet cap. The M3 screw head bears on the roof."
-        >
-          {exporting === "bleedCap" ? "Exporting cap…" : "Download bleed cap STL"}
         </Button>
         {stale ? <span className="small text-secondary">CAD or parameters changed — rebuild to see the new solids</span> : null}
         {building ? <span className="small text-secondary">Building…</span> : null}

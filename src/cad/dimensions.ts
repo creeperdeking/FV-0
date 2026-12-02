@@ -143,34 +143,6 @@ export const ADAPTOR_MOUTH_RELEASE_MM = 10;
 export const ADAPTOR_MOUTH_RELEASE_DEG = 15;
 
 /**
- * Bleed-seat half-angle from the vertical boss axis (degrees).
- * An axial lift h opens a gap h·sin(this) normal to the cone. The flow area
- * is about π·D·h·sin(this), D being the seat diameter the plug is crossing.
- * See `src/cad/bleed.ts` for the air path and the screw direction.
- */
-export const BLEED_CONE_HALF_DEG = 20;
-
-/**
- * Bleed throat through the adaptor wall (mm). Full-open area of the vent.
- * At the Small prototype's ~0.003 bar this passes on the order of the
- * bearing's own air use. Partial openings are smaller and are set by the cone.
- */
-export const BLEED_THROAT_MM = 5.5;
-
-/**
- * Plug travel off the seat (mm). The boss and the screw length are sized
- * around this. Clockwise from above uses the travel to open the bleed.
- */
-export const BLEED_LIFT_MM = 4;
-
-/**
- * M3 socket-head cap screw, length under the head (mm).
- * Long enough to stay threaded in the nut in the plug at both ends of
- * `BLEED_LIFT_MM`. The nut is a plain M3 (not printed). The cap and the plug are.
- */
-export const BLEED_SCREW_LENGTH_MM = 16;
-
-/**
  * How far the spigot enters the inlet (mm). Longer than `INLET_EXTENSION_MM`,
  * and still short of the bore step on the Small prototype. Shortened if a
  * socket is shallower than this.

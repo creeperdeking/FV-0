@@ -3,13 +3,12 @@
  * Solids are Z-up; convert with jscadToThree for the viewer.
  *
  * Each piece is built in its own module: `disk.ts`, `diskWeigh.ts`, `stator.ts`
- * (plate and distributor), `adaptor.ts`, and the bleed plug and cap in `bleed.ts`.
+ * (plate and distributor), and `adaptor.ts`.
  * Shared flying-face geometry lives in `shape.ts`.
  */
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
 import type { Setup } from "../physics";
 import { buildAdaptor } from "./adaptor";
-import { buildBleedCap, buildBleedPlug } from "./bleed";
 import { buildDisk, washerBayCount } from "./disk";
 import { buildDiskWeigh, diskWeighSpec } from "./diskWeigh";
 import { loadCachedSolid } from "./geometryCache";
@@ -26,9 +25,6 @@ import {
   ADAPTOR_STUB_MM,
   ADAPTOR_TAPER_MM,
   ADAPTOR_WALL_MM,
-  BLEED_LIFT_MM,
-  BLEED_SCREW_LENGTH_MM,
-  BLEED_THROAT_MM,
   DISK_SKIN_MM,
   DISK_WEIGH_TARGET_G_CM3,
   DISTRIBUTOR_BORE_MM,
@@ -81,9 +77,6 @@ export {
   ADAPTOR_STUB_MM,
   ADAPTOR_TAPER_MM,
   ADAPTOR_WALL_MM,
-  BLEED_LIFT_MM,
-  BLEED_SCREW_LENGTH_MM,
-  BLEED_THROAT_MM,
   DISK_SKIN_MM,
   DISK_WEIGH_TARGET_G_CM3,
   DISTRIBUTOR_BORE_MM,
@@ -131,15 +124,13 @@ export const PART_REV = {
   disk: 2,
   diskWeigh: 1,
   stator: 3,
-  adaptor: 7,
-  bleedPlug: 5,
-  bleedCap: 5,
+  adaptor: 8,
 } as const;
 
 export type AssemblyPart = keyof typeof PART_REV;
 
 /** Joined piece versions. The viewer reloads when any piece version changes. */
-export const CAD_GEOMETRY_REV = `${PART_REV.disk}.${PART_REV.diskWeigh}.${PART_REV.stator}.${PART_REV.adaptor}.${PART_REV.bleedPlug}.${PART_REV.bleedCap}`;
+export const CAD_GEOMETRY_REV = `${PART_REV.disk}.${PART_REV.diskWeigh}.${PART_REV.stator}.${PART_REV.adaptor}`;
 
 /** Setup fields the hovering disk actually reads. Other setup edits leave it cached. */
 const DISK_SETUP = [
@@ -166,7 +157,7 @@ const STATOR_SETUP = [
   "lateralMarginMm",
 ] as const satisfies readonly (keyof Setup)[];
 
-/** Setup fields that move the inlet socket, and therefore the adaptor and bleed parts. */
+/** Setup fields that move the inlet socket, and therefore the adaptor. */
 const SOCKET_SETUP = [
   "innerMm",
   "outerMm",
@@ -236,21 +227,8 @@ export type AssemblySolids = {
   diskWeigh: Geom3;
   /** Fused stator plate, underside ribs, and distributor plenum. */
   stator: Geom3;
-  /**
-   * Eccentric supply tube, plus the bleed boss on the reduced straight run.
-   * The boss vents the bore to atmosphere when the plug is lifted. See bleed.ts.
-   */
+  /** Eccentric supply tube, with side fins and feet. */
   adaptor: Geom3;
-  /**
-   * Cone that seats in the bleed boss. Drawn 0.15 mm open so it is a separate
-   * solid. An M3 nut in the stem is what the screw threads into.
-   */
-  bleedPlug: Geom3;
-  /**
-   * Bayonet cap on the bleed boss. The M3 screw head bears on its roof;
-   * the cap itself has no thread and does not set the flow.
-   */
-  bleedCap: Geom3;
 };
 
 export type AssemblyParams = {
@@ -301,18 +279,12 @@ export async function buildAssembly(params: AssemblyParams): Promise<AssemblySol
 
   const socket = { ...pickedSetup(setup, SOCKET_SETUP), segments };
   const adaptor = await cachedPart("adaptor", socket, () => buildAdaptor(setup, segments));
-  if (adaptor.source === "built") await yieldToUi();
-  const bleedPlug = await cachedPart("bleedPlug", socket, () => buildBleedPlug(setup, segments));
-  if (bleedPlug.source === "built") await yieldToUi();
-  const bleedCap = await cachedPart("bleedCap", socket, () => buildBleedCap(setup, segments));
 
   return {
     disk: disk.solid,
     diskWeigh: diskWeigh.solid,
     stator: stator.solid,
     adaptor: adaptor.solid,
-    bleedPlug: bleedPlug.solid,
-    bleedCap: bleedCap.solid,
   };
 }
 
@@ -354,18 +326,6 @@ export function buildAdaptorForExport(
 ): Geom3 {
   const bodySegments = params.bodySegments ?? previewSegmentsForSetup(params.setup);
   return buildAdaptor(params.setup, bodySegments);
-}
-
-/** STL bleed plug. */
-export function buildBleedPlugForExport(params: Omit<AssemblyParams, "gapMm" | "segments"> & { bodySegments?: number }): Geom3 {
-  const bodySegments = params.bodySegments ?? previewSegmentsForSetup(params.setup);
-  return buildBleedPlug(params.setup, bodySegments);
-}
-
-/** STL bleed cap. */
-export function buildBleedCapForExport(params: Omit<AssemblyParams, "gapMm" | "segments"> & { bodySegments?: number }): Geom3 {
-  const bodySegments = params.bodySegments ?? previewSegmentsForSetup(params.setup);
-  return buildBleedCap(params.setup, bodySegments);
 }
 
 export function assemblyExtents(setup: Setup): { rOuter: number; feed: number; faceAtFeed: number } {

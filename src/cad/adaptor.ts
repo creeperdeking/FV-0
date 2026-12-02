@@ -6,16 +6,23 @@
 import { booleans, extrusions, hulls, primitives, transforms } from "@jscad/modeling";
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
 import type { Setup } from "../physics";
-import { attachBleed, adaptorMouthFrame } from "./bleed";
 import {
+  ADAPTOR_BODY_ID_MM,
+  ADAPTOR_BODY_STRAIGHT_MM,
   ADAPTOR_FIN_BITE_MM,
   ADAPTOR_FIN_PITCH_MM,
   ADAPTOR_FIN_PLATE_MM,
   ADAPTOR_FIN_REACH_MM,
   ADAPTOR_FIN_THICK_MM,
+  ADAPTOR_FIT_RADIAL_MM,
+  ADAPTOR_MOUTH_ID_MM,
   ADAPTOR_MOUTH_RELEASE_DEG,
   ADAPTOR_MOUTH_RELEASE_MM,
+  ADAPTOR_MOUTH_STRAIGHT_MM,
+  ADAPTOR_NECK_MM,
   ADAPTOR_SPIGOT_MM,
+  ADAPTOR_STUB_MM,
+  ADAPTOR_TAPER_MM,
   ADAPTOR_WALL_MM,
   DISTRIBUTOR_WALL_MM,
   SUPPORT_DROP_MM,
@@ -42,10 +49,6 @@ function adaptorSpigotLenMm(socketMm: number): number {
  * outward at `ADAPTOR_MOUTH_RELEASE_DEG`, bore and wall together. Up to that
  * station every circle is tangent to the same bottom plane (−Z), so that side
  * is straight and the piece can lie on it. The flare grows upward.
- *
- * After the tube is closed, `attachBleed` adds the vent boss on the crown of
- * the reduced straight run. The boss, the plug, and the cap are one mechanism;
- * `bleed.ts` describes the air path and how the screw sets it.
  */
 export function buildAdaptor(setup: Setup, segments: number): Geom3 {
   const socket = inletSocket(setup);
@@ -102,9 +105,64 @@ export function buildAdaptor(setup: Setup, segments: number): Geom3 {
     tube,
     adaptorFins({ yStub, yBell, yNeck, yLip, yEnd, fitR, bodyOuterR, largeOuterR, zBottom: z - fitR, zGround }),
   );
-  // Boss is on the finished tube so the main bore already exists and can be
-  // re-opened where the boss root dips into it. Mechanism: bleed.ts.
-  return attachBleed(withFeet, setup, segs);
+  return withFeet;
+}
+
+export type AdaptorMouth = {
+  /** Centre height of the reduced straight run. */
+  zBody: number;
+  /** Centre height of the Ø32.8 mouth. */
+  zLarge: number;
+  yMouth: number;
+  /** End of the straight spigot outside the distributor, start of the taper. */
+  yStub: number;
+  /** End of the eccentric taper, start of the reduced straight run. */
+  yBell: number;
+  /** End of the reduced straight run, start of the expanding neck. */
+  yNeck: number;
+  /** End of the neck, start of the Ø32.8 straight mouth. */
+  yLip: number;
+  /** Open end of the Ø32.8 mouth. */
+  yEnd: number;
+  bodyBoreR: number;
+  bodyOuterR: number;
+  largeBoreR: number;
+  largeOuterR: number;
+  fitR: number;
+};
+
+/**
+ * Stations along the tube past the spigot. The eccentric taper opens to the
+ * reduced straight run, a neck opens that to the mouth, and every circle shares
+ * the spigot's bottom tangent so the piece sits flat.
+ */
+export function adaptorMouthFrame(setup: Setup): AdaptorMouth {
+  const socket = inletSocket(setup);
+  const bodyBoreR = ADAPTOR_BODY_ID_MM / 2;
+  const bodyOuterR = bodyBoreR + ADAPTOR_WALL_MM;
+  const largeBoreR = ADAPTOR_MOUTH_ID_MM / 2;
+  const largeOuterR = largeBoreR + ADAPTOR_WALL_MM;
+  const fitR = socket.inletBoreR - ADAPTOR_FIT_RADIAL_MM;
+  const yStub = socket.yMouth - ADAPTOR_STUB_MM;
+  const yBell = yStub - ADAPTOR_TAPER_MM;
+  const yNeck = yBell - ADAPTOR_BODY_STRAIGHT_MM;
+  const yLip = yNeck - ADAPTOR_NECK_MM;
+  const bottom = socket.z - fitR;
+  return {
+    zBody: bottom + bodyOuterR,
+    zLarge: bottom + largeOuterR,
+    yMouth: socket.yMouth,
+    yStub,
+    yBell,
+    yNeck,
+    yLip,
+    yEnd: yLip - ADAPTOR_MOUTH_STRAIGHT_MM,
+    bodyBoreR,
+    bodyOuterR,
+    largeBoreR,
+    largeOuterR,
+    fitR,
+  };
 }
 
 /**
