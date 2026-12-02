@@ -212,13 +212,18 @@ const SECTION_XZ_PLANE = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
 
 type SectionClip = { yz: boolean; xz: boolean; yMm: number };
 
-/** Model Z is Three.js Y. The disk rises by the slider; the weight rises twice that, so both gaps open by the same amount. */
+/**
+ * Model Z is Three.js Y. The lower half stays put. The upper half, the disk, and
+ * the weight each rise one step further, so every gap opens by the same amount.
+ */
 function applyViewSpread(root: THREE.Object3D, spreadCm: number): void {
   const mm = spreadCm * 10;
+  const stator = root.getObjectByName("stator");
   const disk = root.getObjectByName("disk");
   const weigh = root.getObjectByName("diskWeigh");
-  if (disk) disk.position.y = mm;
-  if (weigh) weigh.position.y = mm * 2;
+  if (stator) stator.position.y = mm;
+  if (disk) disk.position.y = mm * 2;
+  if (weigh) weigh.position.y = mm * 3;
 }
 
 function applySectionClipping(root: THREE.Object3D, clip: SectionClip): void {
@@ -407,9 +412,9 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
       if (width === 0 || height === 0) return;
       const aspect = width / height;
       // Half-extent so the disk diameter (~2×span) fills most of the view with margin.
-      // The weight rises twice the slider distance, so the frame grows to keep all three in view.
+      // The weight is the top of the stack and rises three steps, so the frame grows to keep it in view.
       const liftMm = spreadCmRef.current * 10;
-      const half = Math.max(span * 1.35, span * 0.55 + liftMm * 2);
+      const half = Math.max(span * 1.35, span * 0.55 + liftMm * 3);
       camera.left = -half * aspect;
       camera.right = half * aspect;
       camera.top = half;
@@ -697,8 +702,8 @@ const AssemblyView: React.FC<Props> = ({ setup, gapUm, orificeMm, washerMm }) =>
             max={5}
             step={0.01}
             value={spreadCm}
-            aria-label="View separation between stator, disk, and disk weight, in centimetres"
-            title="Lifts the disk off the stator, and the weight off the disk, by this same distance. Zero keeps the true lip gap."
+            aria-label="View separation between the lower half, the upper half, the disk, and the disk weight, in centimetres"
+            title="Lifts the upper half off the lower half, the disk off the upper half, and the weight off the disk, by this same distance. Zero keeps the true lip gap."
             onChange={(event) => setSpreadCm(Number(event.target.value))}
           />
           <span className="small text-secondary" style={{ minWidth: "4.2rem" }}>
