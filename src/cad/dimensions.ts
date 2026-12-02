@@ -74,10 +74,11 @@ export const DISTRIBUTOR_INLET_BORE_MM = DISTRIBUTOR_BORE_MM + 2;
 export const INLET_NECK_MM = 5;
 
 /**
- * Length of the gentle enlargement where the inlet meets the torus (mm).
- * The width grows from the tube diameter to `INLET_FLARE_WIDTH_MM` at the ring.
+ * Length of the enlargement where the inlet meets the torus (mm).
+ * The width still grows from the tube diameter to `INLET_FLARE_WIDTH_MM` at the ring,
+ * so this length sets how steep that opening is.
  */
-export const INLET_FLARE_MM = 20;
+export const INLET_FLARE_MM = 10;
 
 /** Width of the inlet across the torus where the two meet (mm). */
 export const INLET_FLARE_WIDTH_MM = 30;
