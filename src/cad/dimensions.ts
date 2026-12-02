@@ -118,8 +118,11 @@ export const ADAPTOR_STUB_MM = 5;
  */
 export const ADAPTOR_TAPER_MM = 50;
 
-/** Straight tube of the mouth diameter beyond the cone (mm). */
-export const ADAPTOR_MOUTH_STRAIGHT_MM = 30;
+/**
+ * Length from the end of the cone to the open tip (mm).
+ * The last `ADAPTOR_MOUTH_RELEASE_MM` of this opens outward.
+ */
+export const ADAPTOR_MOUTH_STRAIGHT_MM = 20;
 
 /**
  * How far inside the open end the mouth starts opening outward (mm).

@@ -118,7 +118,7 @@ export const PART_REV = {
   disk: 2,
   diskWeigh: 1,
   stator: 3,
-  adaptor: 10,
+  adaptor: 11,
 } as const;
 
 export type AssemblyPart = keyof typeof PART_REV;
