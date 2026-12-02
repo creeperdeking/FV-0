@@ -133,9 +133,9 @@ export type { DistributorConeLayout };
 export const PART_REV = {
   disk: 2,
   diskWeigh: 1,
-  stator: 6,
-  distributor: 1,
-  adaptor: 16,
+  stator: 7,
+  distributor: 2,
+  adaptor: 17,
 } as const;
 
 export type AssemblyPart = keyof typeof PART_REV;

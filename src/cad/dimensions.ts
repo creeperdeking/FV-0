@@ -59,12 +59,12 @@ export const DISTRIBUTOR_BORE_MM = 15;
 export const DISTRIBUTOR_WALL_MM = 1;
 
 /**
- * Inlet bore (mm). 2 mm larger than the torus bore, so the adaptor has a socket
+ * Inlet bore (mm). 3 mm larger than the torus bore, so the adaptor has a socket
  * and the hole can step down to `DISTRIBUTOR_BORE_MM` outside the torus.
- * The wall stays `DISTRIBUTOR_WALL_MM`, which leaves the inlet shell 1 mm
+ * The wall stays `DISTRIBUTOR_WALL_MM`, which leaves the inlet shell 1.5 mm
  * outside the torus tube.
  */
-export const DISTRIBUTOR_INLET_BORE_MM = DISTRIBUTOR_BORE_MM + 2;
+export const DISTRIBUTOR_INLET_BORE_MM = DISTRIBUTOR_BORE_MM + 3;
 
 /**
  * Length of the blend from the enlarged socket down to the torus diameter (mm).
