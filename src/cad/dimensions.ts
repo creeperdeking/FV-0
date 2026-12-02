@@ -90,7 +90,7 @@ export const INLET_FLARE_WIDTH_MM = 30;
 export const INLET_WIDE_STRAIGHT_MM = 10;
 
 /** Open-end bore (mm). The eccentric cone opens up to this. */
-export const ADAPTOR_MOUTH_ID_MM = 32.8;
+export const ADAPTOR_MOUTH_ID_MM = 33.8;
 
 /** Adaptor wall (mm). Same skin as the distributor. */
 export const ADAPTOR_WALL_MM = DISTRIBUTOR_WALL_MM;

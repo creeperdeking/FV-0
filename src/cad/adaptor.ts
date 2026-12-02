@@ -97,14 +97,14 @@ export function buildAdaptor(setup: Setup, segments: number): Geom3 {
 }
 
 export type AdaptorMouth = {
-  /** Centre height of the Ø32.8 mouth. */
+  /** Centre height of the mouth. */
   zLarge: number;
   yMouth: number;
   /** End of the straight spigot outside the distributor, start of the cone. */
   yStub: number;
-  /** End of the cone, start of the Ø32.8 straight mouth. */
+  /** End of the cone, start of the straight mouth. */
   yLip: number;
-  /** Open end of the Ø32.8 mouth. */
+  /** Open end of the mouth. */
   yEnd: number;
   largeBoreR: number;
   largeOuterR: number;
