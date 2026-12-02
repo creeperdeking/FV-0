@@ -92,6 +92,14 @@ export const INLET_WIDE_STRAIGHT_MM = 10;
 /** Open-end bore (mm). The eccentric cone opens up to this. */
 export const ADAPTOR_MOUTH_ID_MM = 33.8;
 
+/**
+ * Bore of the intermediate straight run (mm). Four millimetres under the mouth.
+ */
+export const ADAPTOR_BODY_ID_MM = 29.8;
+
+/** Length of that intermediate straight run (mm). */
+export const ADAPTOR_BODY_STRAIGHT_MM = 20;
+
 /** Adaptor wall (mm). Same skin as the distributor. */
 export const ADAPTOR_WALL_MM = DISTRIBUTOR_WALL_MM;
 
@@ -114,8 +122,8 @@ export const INLET_RELEASE_DEG = 15;
 export const ADAPTOR_STUB_MM = 5;
 
 /**
- * Length of the eccentric cone (mm), from the end of the stub to the mouth diameter.
- * One slope the whole way. The bottom stays a straight generator.
+ * Combined length of the two eccentric cone pieces (mm). They share one slope.
+ * A straight run at `ADAPTOR_BODY_ID_MM` sits between them. The bottom stays a straight generator.
  */
 export const ADAPTOR_TAPER_MM = 50;
 
