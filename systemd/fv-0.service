@@ -1,0 +1,13 @@
+[Unit]
+Description=FV-0 Vite app in tmux
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=%h/FV-0
+ExecStart=/bin/bash -c '/usr/bin/tmux has-session -t =fv-0 2>/dev/null || exec /usr/bin/tmux new-session -d -s fv-0 /bin/bash systemd/start-vite.sh'
+ExecStop=-/usr/bin/tmux kill-session -t =fv-0
+KillMode=process
+
+[Install]
+WantedBy=default.target
